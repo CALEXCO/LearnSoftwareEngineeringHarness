@@ -1,0 +1,16 @@
+{
+  "id": "typescript-01-unions",
+  "title": "Unions: add up payments",
+  "language": "typescript",
+  "mode": "you-code",
+  "minutes": 35,
+  "goals": [
+    "Model different cases with a discriminated union",
+    "Let the compiler narrow a type"
+  ],
+  "criteria": [
+    "Subtracts what was returned in a refund",
+    "Ignores pending payments",
+    "Does not modify the payments"
+  ]
+}

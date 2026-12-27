@@ -35,7 +35,7 @@ async function withFiles<T>(files: Record<string, string>, use: (folder: string)
 
 const SOLUTION_FILES: Record<string, string> = {
   go: 'solution.go', python: 'dictionaries.py', rust: 'borrowing.rs', java: 'BankAccount.java',
-  c: 'trim.c', javascript: 'once.js',
+  c: 'trim.c', javascript: 'once.js', typescript: 'payments.ts',
 };
 
 const evaluateCode = (id: string, code: string, extra: Record<string, string> = {}) =>
@@ -120,7 +120,7 @@ suite('interfaces: catches checking for concrete types', async () => {
 
 suite('all exercises have a language and tests, and their starter code compiles but does not pass', async () => {
   const exerciseFiles = (await fs.readdir(EXAMPLES, { recursive: true })).filter((f) => path.basename(f) === 'exercise.json');
-  assert.ok(exerciseFiles.length >= 8);
+  assert.ok(exerciseFiles.length >= 9);
   for (const exerciseFile of exerciseFiles) {
     const { id, language } = readExercise(await fs.readFile(path.join(EXAMPLES, exerciseFile), 'utf8'));
     if (!await installed(language)) { continue; }
@@ -274,6 +274,26 @@ suite('javascript: correct solution, typical mistakes and syntax', async () => {
   const own = await evaluateCode(id, js(good), { 'project.test.js': 'this does not compile' });
   assert.ok(own.kind === 'ran' && own.allPass);
 });
+
+const ts = (body: string, result = 'number') => `export type Payment =
+  | { status: "pending" | "paid"; cents: number }
+  | { status: "refunded"; cents: number; returnedCents: number };
+export function totalReceived(payments: Payment[]): ${result} {\n${body}\n}\n`;
+
+suite('typescript: correct solution, typical mistakes and type errors', async () => {
+  const id = 'typescript-01-unions';
+  const good = '  let t = 0;\n  for (const p of payments) {\n    if (p.status === "paid") t += p.cents;\n    if (p.status === "refunded") t += p.cents - p.returnedCents;\n  }\n  return t;';
+  assert.deepEqual(await failures(id, ts(good)), []);
+  assert.deepEqual(await failures(id, ts('  return payments.reduce((t, p) => t + p.cents, 0);')),
+    ['ignores the pending payments', 'subtracts what was returned', 'a full refund adds nothing']);
+  const narrow = await evaluateCode(id, ts('  return payments.reduce((t, p) => t + p.returnedCents, 0);'));
+  assert.ok(narrow.kind === 'does-not-compile' && !narrow.signatureChanged);
+  assert.match(narrow.errors.join('\n'), /payments\.ts.*returnedCents/);
+  const signature = await evaluateCode(id, ts('  return String(payments);', 'string'));
+  assert.ok(signature.kind === 'does-not-compile' && signature.signatureChanged);
+  const own = await evaluateCode(id, ts(good), { 'project.test.ts': 'const x: number = "no";' });
+  assert.ok(own.kind === 'ran' && own.allPass);
+}, 'typescript');
 
 suite('adding a language only needs a folder', async () => {
   await withFiles({ 'language.json': '{ "name": "JavaScript", "check": ["node", "--version"], "run": ["node", "hidden.js"] }' }, (languageFolder) =>
