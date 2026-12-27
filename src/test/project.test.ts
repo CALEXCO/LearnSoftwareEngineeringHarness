@@ -7,7 +7,7 @@ import { createProject } from '../core/projectCreator';
 import { Course, saveFinalProject, projectReady } from '../core/course';
 import { readExercise } from '../core/exercise';
 import { Plan } from '../core/interview';
-import { readLanguage, runStudentTests } from '../core/evaluator';
+import { isInstalled, readLanguage, runStudentTests } from '../core/evaluator';
 import { writeFiles, Files } from '../core/files';
 import { projectReport } from '../core/report';
 import { teacherPage } from '../core/page';
@@ -26,7 +26,7 @@ const folderWith = async (f: Files) => {
   return c;
 };
 
-// The student's tests, in the four languages: they pass, fail and do not compile
+// The student's tests, in every language: they pass, fail and do not compile
 const sums: Record<string, { code: string; ok: string; tests: Files; test: string; error: [string, string] }> = {
   python: { code: 'sums.py', ok: 'def add(a, b):\n    return a + b\n', test: 'test_project.py', error: ['assertEqual', '(('],
     tests: { 'test_project.py': 'import unittest\nfrom sums import add\nclass T(unittest.TestCase):\n    def test_a(self):\n        self.assertEqual(add(2, 3), 5)\n' } },
@@ -38,7 +38,8 @@ const sums: Record<string, { code: string; ok: string; tests: Files; test: strin
     tests: { 'Tests.java': 'public class Tests {\n  public static void main(String[] args) {\n    Check.test("a", () -> Check.equal(5, Sums.add(2, 3)));\n  }\n}\n' } },
 };
 for (const [language, s] of Object.entries(sums)) {
-  test(`${language}: runs the student's tests`, async () => {
+  test(`${language}: runs the student's tests`, async (t) => {
+    if (!await isInstalled(await readLanguage(path.join(LANGUAGES, language)))) { t.skip(`${language} is not installed`); return; }
     const runTests = async (f: Files) => runStudentTests({ folder: await folderWith(f), languageFolder: path.join(LANGUAGES, language) });
     const [ok, bad, broken] = await Promise.all([
       runTests({ [s.code]: s.ok, ...s.tests }),

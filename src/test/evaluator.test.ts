@@ -4,12 +4,14 @@ import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { readExercise } from '../core/exercise';
-import { evaluate } from '../core/evaluator';
+import { evaluate, isInstalled, readLanguage } from '../core/evaluator';
 
 const root = path.join(__dirname, '..', '..');
 // The cases do not depend on each other: they run at the same time, four by four
-const suite = (name: string, fn: () => Promise<void>) => { cases.push([name, fn]); };
-const cases: [string, () => Promise<void>][] = [];
+// With a language, the case is skipped if that language is not installed
+const suite = (name: string, fn: () => Promise<void>, language?: string) => { cases.push([name, fn, language]); };
+const cases: [string, () => Promise<void>, string?][] = [];
+const installed = async (language: string) => isInstalled(await readLanguage(path.join(LANGUAGES, language)));
 const LANGUAGES = path.join(root, 'languages');
 const TESTS = path.join(root, 'hidden-tests');
 const EXAMPLES = path.join(root, 'examples');
@@ -120,6 +122,7 @@ suite('all exercises have a language and tests, and their starter code compiles 
   assert.ok(exerciseFiles.length >= 6);
   for (const exerciseFile of exerciseFiles) {
     const { id, language } = readExercise(await fs.readFile(path.join(EXAMPLES, exerciseFile), 'utf8'));
+    if (!await installed(language)) { continue; }
     const r = await evaluate({
       ...request(id, path.join(EXAMPLES, path.dirname(exerciseFile))), languageFolder: path.join(LANGUAGES, language),
     });
@@ -228,5 +231,10 @@ suite('endless printing is cut off and a missing command is explained', async ()
 });
 
 describe('evaluator', { concurrency: 4 }, () => {
-  for (const [name, fn] of cases) { test(name, fn); }
+  for (const [name, fn, language] of cases) {
+    test(name, async (t) => {
+      if (language && !await installed(language)) { t.skip(`${language} is not installed`); return; }
+      await fn();
+    });
+  }
 });
