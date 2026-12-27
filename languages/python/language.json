@@ -1,0 +1,39 @@
+{
+  "name": "Python",
+  "check": [
+    "python3",
+    "--version"
+  ],
+  "build": [
+    "python3",
+    "-m",
+    "compileall",
+    "-q",
+    "."
+  ],
+  "run": [
+    "python3",
+    "hidden.py"
+  ],
+  "env": {
+    "PYTHONUNBUFFERED": "1",
+    "PYTHONIOENCODING": "utf-8"
+  },
+  "studentTests": {
+    "file": "test_project.py",
+    "build": [
+      "python3",
+      "-m",
+      "compileall",
+      "-q",
+      "."
+    ],
+    "run": [
+      "python3",
+      "-m",
+      "unittest",
+      "test_project"
+    ],
+    "command": "python3 -m unittest"
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "name": "TypeScript",
+  "check": [
+    "tsc",
+    "--version"
+  ],
+  "build": [
+    "tsc",
+    "--project",
+    "tsconfig.hidden.json"
+  ],
+  "run": [
+    "node",
+    "--enable-source-maps",
+    "target/hidden.js"
+  ],
+  "env": {
+    "NODE_TEST_CONTEXT": ""
+  },
+  "courseFiles": {
+    "package.json": "{\n  \"private\": true,\n  \"type\": \"module\"\n}\n",
+    "tsconfig.json": "{\n  \"compilerOptions\": {\n    \"target\": \"es2022\",\n    \"lib\": [\"es2023\", \"dom\"],\n    \"module\": \"nodenext\",\n    \"types\": [],\n    \"strict\": true,\n    \"noUncheckedIndexedAccess\": true,\n    \"rewriteRelativeImportExtensions\": true,\n    \"noEmitOnError\": true,\n    \"sourceMap\": true,\n    \"rootDir\": \".\",\n    \"outDir\": \"target\"\n  }\n}\n"
+  },
+  "studentTests": {
+    "file": "project.test.ts",
+    "build": [
+      "tsc"
+    ],
+    "run": [
+      "node",
+      "--enable-source-maps",
+      "target/project.test.js"
+    ],
+    "command": "tsc && node --enable-source-maps target/project.test.js",
+    "helpers": [
+      "tsconfig.json",
+      "node.d.ts"
+    ]
+  }
+}

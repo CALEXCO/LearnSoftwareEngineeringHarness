@@ -1,0 +1,34 @@
+{
+  "name": "JavaScript",
+  "check": [
+    "node",
+    "--version"
+  ],
+  "build": [
+    "node",
+    "syntax.js"
+  ],
+  "run": [
+    "node",
+    "hidden.js"
+  ],
+  "env": {
+    "NODE_TEST_CONTEXT": ""
+  },
+  "courseFiles": {
+    "package.json": "{\n  \"private\": true,\n  \"type\": \"module\"\n}\n"
+  },
+  "studentTests": {
+    "file": "project.test.js",
+    "build": [
+      "node",
+      "syntax.js",
+      "--with-tests"
+    ],
+    "run": [
+      "node",
+      "project.test.js"
+    ],
+    "command": "node --test"
+  }
+}

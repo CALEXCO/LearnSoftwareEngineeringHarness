@@ -1,0 +1,35 @@
+{
+  "name": "Elixir",
+  "check": [
+    "elixir",
+    "--version"
+  ],
+  "build": [
+    "elixir",
+    "build.exs"
+  ],
+  "run": [
+    "elixir",
+    "-pa",
+    "target",
+    "hidden.exs"
+  ],
+  "env": {
+    "ELIXIR_ERL_OPTIONS": "+fnu +hmax 100000000"
+  },
+  "studentTests": {
+    "file": "project_test.exs",
+    "build": [
+      "elixir",
+      "build.exs",
+      "project_test.exs"
+    ],
+    "run": [
+      "elixir",
+      "-pa",
+      "target",
+      "project_test.exs"
+    ],
+    "command": "elixirc -o target *.ex && elixir -pa target project_test.exs"
+  }
+}

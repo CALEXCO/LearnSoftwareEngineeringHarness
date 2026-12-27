@@ -1,0 +1,36 @@
+{
+  "name": "Rust",
+  "check": [
+    "rustc",
+    "--version"
+  ],
+  "build": [
+    "rustc",
+    "--edition",
+    "2021",
+    "-Awarnings",
+    "-o",
+    "program",
+    "hidden.rs"
+  ],
+  "run": [
+    "./program"
+  ],
+  "studentTests": {
+    "file": "tests.rs",
+    "build": [
+      "rustc",
+      "--edition",
+      "2021",
+      "--test",
+      "-Awarnings",
+      "-o",
+      "student-tests",
+      "tests.rs"
+    ],
+    "run": [
+      "./student-tests"
+    ],
+    "command": "rustc --edition 2021 --test --out-dir target tests.rs && ./target/tests"
+  }
+}

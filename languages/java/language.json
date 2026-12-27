@@ -1,0 +1,48 @@
+{
+  "name": "Java",
+  "check": [
+    "javac",
+    "-version"
+  ],
+  "build": [
+    "javac",
+    "-encoding",
+    "UTF-8",
+    "-sourcepath",
+    ".",
+    "-d",
+    "classes",
+    "Hidden.java"
+  ],
+  "run": [
+    "java",
+    "-Dstdout.encoding=UTF-8",
+    "-cp",
+    "classes",
+    "Hidden"
+  ],
+  "studentTests": {
+    "file": "Tests.java",
+    "build": [
+      "javac",
+      "-encoding",
+      "UTF-8",
+      "-sourcepath",
+      ".",
+      "-d",
+      "classes",
+      "Tests.java"
+    ],
+    "run": [
+      "java",
+      "-Dstdout.encoding=UTF-8",
+      "-cp",
+      "classes",
+      "Tests"
+    ],
+    "command": "javac -d target *.java && java -cp target Tests",
+    "helpers": [
+      "Check.java"
+    ]
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "name": "Go",
+  "check": [
+    "go",
+    "version"
+  ],
+  "build": [
+    "go",
+    "build",
+    "-o",
+    "program",
+    "./hidden"
+  ],
+  "run": [
+    "./program"
+  ],
+  "env": {
+    "GOFLAGS": "",
+    "GOWORK": "off"
+  },
+  "courseFiles": {
+    "go.mod": "module course\n\ngo 1.24\n"
+  },
+  "studentTests": {
+    "file": "project_test.go",
+    "build": [
+      "go",
+      "test",
+      "-c",
+      "-o",
+      "student-tests",
+      "."
+    ],
+    "run": [
+      "./student-tests"
+    ],
+    "command": "go test"
+  }
+}

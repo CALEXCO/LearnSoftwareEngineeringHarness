@@ -1,0 +1,30 @@
+{
+  "name": "C",
+  "check": [
+    "make",
+    "--version"
+  ],
+  "build": [
+    "make",
+    "-s",
+    "target/hidden"
+  ],
+  "run": [
+    "./target/hidden"
+  ],
+  "studentTests": {
+    "file": "tests.c",
+    "build": [
+      "make",
+      "-s",
+      "target/tests"
+    ],
+    "run": [
+      "./target/tests"
+    ],
+    "command": "make test",
+    "helpers": [
+      "Makefile"
+    ]
+  }
+}
