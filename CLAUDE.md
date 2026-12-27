@@ -1,0 +1,44 @@
+# Learn SE Harness
+
+A VS Code extension to learn software engineering: an interview, a plan with short exercises, an AI teacher and a final project. `README.md` explains how it is used. `AGENTS.md` is a symbolic link to this file: edit only `CLAUDE.md`.
+
+## Rules of the product
+
+- Everything is in **US English**: what the student sees (UI, messages, file names, JSON keys, generated content and `README.md`) and the code (file names, identifiers, comments and tests).
+- It must work for any programming language. Do not put language-specific logic in `src/`: it goes in `languages/<language>/`.
+- Only the teacher turns an exercise green, and only when the tests pass and the student explains the solution. There are no grades.
+- The student never sees hidden tests, reference solutions, client rules or planted mistakes: not in the course folder, not in messages. The teacher does not receive the hidden tests or the reference solution either.
+- In the final project, the student's own test cases are evaluated too.
+- Nothing that an AI generates reaches the student before it is checked by running it.
+- The AI that creates and reviews has no tools and reads only what it is sent.
+
+## Commands
+
+```bash
+npm test                 # Compiles and runs all the free tests. Run it after every change
+npm run package          # Creates learn-se-harness.vsix
+node --test --test-name-pattern="text" "out/test/*.test.js"   # Some tests, after compiling
+```
+
+`npm run try-teacher`, `try-creator`, `try-project` and `try-direct` call a real AI and **spend the user's money or quota**: ask before running them. Run them after changing the instructions for the AI. `-- python` limits the last three to one language, and a final `codex` uses Codex instead of Claude.
+
+F5 (fn+F5 on a Mac) opens a window with the extension and the sample courses. The installed extension does not change until you package and install it again.
+
+## Structure
+
+- `src/core/`: the core. It must not import `vscode`.
+  - `ai.ts`: the contract of an AI (`AskAI`: instructions, message and JSON Schema in, checked object out). `claude.ts` and `codex.ts` implement it.
+  - `interview.ts` interview and plan; `generator.ts`, `projectCreator.ts`, `directCreator.ts` create and check content; `evaluator.ts`, `project.ts`, `direct.ts` evaluate the student; `teacher.ts` the teacher.
+  - `store.ts`: courses and progress, one file each in the extension's global storage. `course.json` identifies a course folder even if it moves.
+  - `page.ts`, `coursePage.ts`, `directPage.ts`: the HTML of the panels.
+- `src/*.ts`: the VS Code part. `copilot.ts` is here because it needs the VS Code API.
+- `src/test/*.test.ts`: free tests with a fake AI. `*.live.ts`: the paid ones.
+- `languages/`, `hidden-tests/`, `examples/`: described in `README.md`.
+
+## Conventions
+
+- TypeScript in strict mode, no runtime dependencies. Do not add any without asking.
+- Text from the student or an AI is untrusted: escape it in HTML (`escapeHtml`, `richText`), wrap it with `compose` in messages, and check paths before writing files.
+- Never overwrite the student's work.
+- A new AI goes in `PROVIDERS` (`ai.ts`), `chooseAI.ts` and the settings in `package.json`. If it does not guarantee the format, use `withFormat`.
+- Update `README.md` when something visible changes.
