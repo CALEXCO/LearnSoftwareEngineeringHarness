@@ -1,0 +1,147 @@
+{
+  "name": "learn-se-harness",
+  "displayName": "Learn SE Harness",
+  "description": "Learn software engineering with exercises and an AI teacher",
+  "version": "0.0.1",
+  "publisher": "local",
+  "private": true,
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "categories": [
+    "Education"
+  ],
+  "main": "./out/extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "learnSE.learn",
+        "title": "Learn: Choose a Topic or See My Plan",
+        "category": "Learn SE Harness",
+        "icon": "$(mortar-board)"
+      },
+      {
+        "command": "learnSE.learnHere",
+        "title": "Learn Here",
+        "category": "Learn SE Harness"
+      },
+      {
+        "command": "learnSE.chooseAI",
+        "title": "Choose the AI",
+        "category": "Learn SE Harness"
+      },
+      {
+        "command": "learnSE.evaluate",
+        "title": "Evaluate",
+        "category": "Learn SE Harness",
+        "icon": "$(beaker)"
+      },
+      {
+        "command": "learnSE.askTeacher",
+        "title": "Ask the Teacher",
+        "category": "Learn SE Harness",
+        "icon": "$(mortar-board)"
+      },
+      {
+        "command": "learnSE.changeStatus",
+        "title": "Change exercise status (development only)",
+        "category": "Learn SE Harness",
+        "enablement": "learnSE.development"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "learnSE.evaluate",
+          "group": "navigation@1",
+          "when": "resourceDirname in learnSE.folders"
+        },
+        {
+          "command": "learnSE.askTeacher",
+          "group": "navigation@2",
+          "when": "resourceDirname in learnSE.folders"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "learnSE.learnHere",
+          "group": "navigation@0",
+          "when": "explorerResourceIsFolder && resourceScheme == file"
+        },
+        {
+          "command": "learnSE.evaluate",
+          "group": "navigation@1",
+          "when": "explorerResourceIsFolder && resourcePath in learnSE.folders"
+        },
+        {
+          "command": "learnSE.askTeacher",
+          "group": "navigation@2",
+          "when": "explorerResourceIsFolder && resourcePath in learnSE.folders"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Learn SE Harness",
+      "properties": {
+        "learnSE.ai": {
+          "type": "string",
+          "enum": [
+            "claude",
+            "codex",
+            "copilot"
+          ],
+          "enumItemLabels": [
+            "Claude",
+            "Codex",
+            "GitHub Copilot"
+          ],
+          "default": "claude",
+          "scope": "application",
+          "description": "The AI that creates your exercises and reviews your work. It uses your account."
+        },
+        "learnSE.claudeModel": {
+          "type": "string",
+          "default": "sonnet",
+          "scope": "application",
+          "description": "Claude model, for example sonnet or opus."
+        },
+        "learnSE.codexModel": {
+          "type": "string",
+          "default": "gpt-6.2-sol",
+          "scope": "application",
+          "description": "Codex model. Leave it empty to use the recommended one."
+        },
+        "learnSE.copilotModel": {
+          "type": "string",
+          "default": "",
+          "scope": "application",
+          "description": "GitHub Copilot model. Leave it empty to choose it automatically."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p .",
+    "package": "npm run compile && node scripts/package.mjs",
+    "watch": "tsc -watch -p .",
+    "try-teacher": "npm run compile && node out/test/teacher.live.js",
+    "try-creator": "npm run compile && node out/test/creator.live.js",
+    "try-project": "npm run compile && node out/test/project.live.js",
+    "try-direct": "npm run compile && node out/test/direct.live.js",
+    "test": "npm run compile && node --test \"out/test/*.test.js\""
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/vscode": "^1.100.0",
+    "typescript": "^5.9.3"
+  },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "Evaluating an exercise runs the folder's code."
+    }
+  }
+}
