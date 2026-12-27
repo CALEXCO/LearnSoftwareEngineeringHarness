@@ -46,6 +46,8 @@ const sums: Record<string, { code: string; ok: string; tests: Files; test: strin
     tests: { 'tests.mjs': 'import assert from "node:assert/strict";\nimport { test } from "node:test";\nimport { find, manifests } from "./kubernetes.mjs";\n\ntest("a", () => assert.equal(find(manifests(), "ConfigMap", "c")?.data.sum, "a + b"));\n' } },
   helm: { code: 'chart/templates/map.yaml', ok: 'apiVersion: v1\nkind: ConfigMap\nmetadata: { name: c }\ndata: { sum: "a + b{{ .Values.x }}" }\n', test: 'tests.mjs', error: ['equal', '(('],
     tests: { 'chart/Chart.yaml': 'apiVersion: v2\nname: c\nversion: 0.1.0\n', 'tests.mjs': 'import assert from "node:assert/strict";\nimport { test } from "node:test";\nimport { find, render } from "./helm.mjs";\n\ntest("a", () => assert.equal(find(render({ x: 1 }), "ConfigMap", "c")?.data.sum, "a + b1"));\n' } },
+  podman: { code: 'Containerfile', ok: 'FROM alpine:3.22\nCMD ["a + b"]\n', test: 'tests.mjs', error: ['deepEqual', '(('],
+    tests: { 'tests.mjs': 'import assert from "node:assert/strict";\nimport { test } from "node:test";\nimport { containerfile } from "./podman.mjs";\n\ntest("a", () => assert.deepEqual(containerfile().at(-1)?.config.cmd, ["a + b"]));\n' } },
   elixir: { code: 'sums.ex', ok: 'defmodule Sums do\n  def add(a, b), do: a + b\nend\n', test: 'project_test.exs', error: ['assert ', 'assert (('],
     tests: { 'project_test.exs': 'ExUnit.start()\n\ndefmodule ProjectTest do\n  use ExUnit.Case\n\n  test "a" do\n    assert Sums.add(2, 3) == 5\n  end\nend\n' } },
 };

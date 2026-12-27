@@ -1,0 +1,34 @@
+{
+  "name": "Podman",
+  "check": [
+    "podman",
+    "--version"
+  ],
+  "build": [
+    "node",
+    "build.mjs"
+  ],
+  "run": [
+    "node",
+    "hidden.mjs"
+  ],
+  "env": {
+    "NODE_TEST_CONTEXT": ""
+  },
+  "studentTests": {
+    "file": "tests.mjs",
+    "build": [
+      "node",
+      "build.mjs",
+      "tests.mjs"
+    ],
+    "run": [
+      "node",
+      "tests.mjs"
+    ],
+    "command": "node tests.mjs",
+    "helpers": [
+      "podman.mjs"
+    ]
+  }
+}

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { readExercise } from '../core/exercise';
 import { evaluate, isInstalled, readLanguage } from '../core/evaluator';
 import { writeFiles } from '../core/files';
@@ -36,7 +37,7 @@ async function withFiles<T>(files: Record<string, string>, use: (folder: string)
 
 const SOLUTION_FILES: Record<string, string> = {
   go: 'solution.go', python: 'dictionaries.py', rust: 'borrowing.rs', java: 'BankAccount.java',
-  c: 'trim.c', javascript: 'once.js', typescript: 'payments.ts', elixir: 'commands.ex', kubernetes: 'service.yaml',
+  c: 'trim.c', javascript: 'once.js', typescript: 'payments.ts', elixir: 'commands.ex', kubernetes: 'service.yaml', podman: 'Containerfile',
 };
 
 const evaluateCode = (id: string, code: string, extra: Record<string, string> = {}) =>
@@ -121,7 +122,7 @@ suite('interfaces: catches checking for concrete types', async () => {
 
 suite('all exercises have a language and tests, and their starter code compiles but does not pass', async () => {
   const exerciseFiles = (await fs.readdir(EXAMPLES, { recursive: true })).filter((f) => path.basename(f) === 'exercise.json');
-  assert.ok(exerciseFiles.length >= 12);
+  assert.ok(exerciseFiles.length >= 13);
   for (const exerciseFile of exerciseFiles) {
     const { id, language } = readExercise(await fs.readFile(path.join(EXAMPLES, exerciseFile), 'utf8'));
     if (!await installed(language)) { continue; }
@@ -390,6 +391,71 @@ suite('helm: correct solution, typical mistakes and syntax', async () => {
   assert.match(invalid.errors.join('\n'), /mapping values are not allowed/);
   assert.equal((await run(good.replace('{{ .Values.replicas }}', '{{ .Values.replicas '))).kind, 'does-not-compile');
 }, 'helm');
+
+suite('podman: correct solution, typical mistakes and format', async () => {
+  const id = 'podman-01-stages';
+  const extra = { 'main.go': 'package main\n' };
+  const good = `FROM docker.io/library/golang:1.24 AS build
+WORKDIR /src
+COPY main.go .
+RUN CGO_ENABLED=0 go build \\
+  # a comment does not end the instruction
+  -o /out/server main.go
+
+FROM docker.io/library/alpine:3.22
+COPY --from=build /out/server /usr/local/bin/
+USER 1000
+EXPOSE 8080
+ENTRYPOINT ["/usr/local/bin/server"]
+`;
+  const bad = async (text: string) => {
+    const r = await evaluateCode(id, text, extra);
+    assert.ok(r.kind === 'ran', JSON.stringify(r));
+    return r.cases.filter((x) => !x.passes).map((x) => x.name);
+  };
+  assert.deepEqual(await bad(good), []);
+  assert.deepEqual(await bad(good.replace('USER 1000\n', '')), ['does not run as root']);
+  assert.deepEqual(await bad(good.replace('["/usr/local/bin/server"]', '/usr/local/bin/server')), ['starts the program without a shell']);
+  assert.deepEqual(await bad(good.replace('USER 1000\n', '').replace('WORKDIR /src', 'USER 1000\nWORKDIR /src')), ['does not run as root']);
+  for (const [text, error] of [
+    [good.replace('EXPOSE', 'EXPOSED'), /Containerfile:\d+: unknown instruction/], [good.replace('COPY main.go', 'COPY other.go'), /Containerfile:3: COPY cannot find "other\.go"/],
+    ['# nothing\n', /no FROM/],
+  ] as const) {
+    const r = await evaluateCode(id, text, extra);
+    assert.ok(r.kind === 'does-not-compile', JSON.stringify(r));
+    assert.match(r.errors.join('\n'), error);
+  }
+}, 'podman');
+
+suite('podman: reads variables, inherited stages and Quadlet files', async () => {
+  const { containerfile, quadlet } = await import(pathToFileURL(path.join(LANGUAGES, 'podman', 'podman.mjs')).href);
+  const [base, final] = containerfile(`ARG VERSION=3.13
+FROM python:\${VERSION}-slim AS base
+ARG PORT=80
+ENV PORT=\${PORT} NAME="a b"
+WORKDIR /app
+CMD ["old"]
+FROM base
+WORKDIR data
+EXPOSE $PORT/tcp 53/udp
+LABEL a=1 b="two words"
+RUN <<EOF
+FROM nothing
+EOF
+ENTRYPOINT ["run"]
+`);
+  assert.equal(base.from, 'python:3.13-slim');
+  assert.deepEqual(final.config, { env: { PORT: '80', NAME: 'a b' }, labels: { a: '1', b: 'two words' }, ports: ['80', '53/udp'], volumes: [],
+    user: undefined, workdir: '/app/data', entrypoint: ['run'], cmd: undefined });
+  await withFiles({ 'web.container': '# web\n[Container]\nImage=nginx\nVolume=a:/a\nVolume=b:/b\n' }, async (folder) =>
+    assert.deepEqual(quadlet(path.join(folder, 'web.container')), { Container: { Image: ['nginx'], Volume: ['a:/a', 'b:/b'] } }));
+});
+
+test('the languages that are tested with JavaScript share the same harness', async () => {
+  const [first, ...others] = await Promise.all(['javascript/harness.js', 'kubernetes/harness.mjs', 'helm/harness.mjs', 'podman/harness.mjs']
+    .map((f) => fs.readFile(path.join(LANGUAGES, f), 'utf8')));
+  for (const other of others) { assert.equal(other, first); }
+});
 
 suite('adding a language only needs a folder', async () => {
   await withFiles({ 'language.json': '{ "name": "JavaScript", "check": ["node", "--version"], "run": ["node", "hidden.js"] }' }, (languageFolder) =>

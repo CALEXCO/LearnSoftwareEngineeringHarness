@@ -1,0 +1,16 @@
+{
+  "id": "podman-01-stages",
+  "title": "Stages: a safe final image",
+  "language": "podman",
+  "mode": "you-code",
+  "minutes": 35,
+  "goals": [
+    "Build in one stage and copy only the result",
+    "Run a container without root"
+  ],
+  "criteria": [
+    "The final image has the program but not the compiler",
+    "Does not run as root",
+    "Starts the program directly, without a shell"
+  ]
+}
