@@ -4,10 +4,21 @@ A VS Code extension to learn software engineering: a short interview, a plan wit
 
 ## Install it
 
-You need the language you want to learn (Go 1.24 or later, Python 3, Rust or Java) and one of these AIs, signed in: the `claude` CLI, the `codex` CLI, or GitHub Copilot in VS Code.
+You need what you want to learn (see the next table) and one of these AIs, signed in: the `claude` CLI, the `codex` CLI, or GitHub Copilot in VS Code.
 
 1. Run `npm install` and `npm run package`. This creates `learn-se-harness.vsix`.
 2. In VS Code, open the Command Palette (Cmd+Shift+P), run **Extensions: Install from VSIX...** and choose that file.
+
+| To learn | Install |
+|---|---|
+| Go, Python, Rust or Java | Go 1.24 or later, Python 3, `rustc` or a JDK |
+| C | A C compiler and `make`. On a Mac: `xcode-select --install` |
+| JavaScript | Node.js 22 or later |
+| TypeScript | Node.js 22 or later, and TypeScript 5.7 or later: `npm install -g typescript` |
+| Elixir | Elixir 1.15 or later. On a Mac: `brew install elixir` |
+| Kubernetes, Helm or Podman | `kubectl`, `helm` or `podman`, and Node.js 22 or later, which runs the tests |
+
+Kubernetes, Helm and Podman exercises need no cluster and no Podman machine: the tests read your files, but deploy nothing and build no images.
 
 It then works in any folder. After you change the code, repeat both steps and reload the window.
 
@@ -101,7 +112,7 @@ If you change the instructions, these scripts try them with the real Claude, and
 | `npm run try-project -- python` | Creates a final project, and a simulated student solves it |
 | `npm run try-direct -- python` | Creates a Specify and a Review exercise, and a simulated student does them |
 
-Leave out the language to try all four.
+Leave out the language to try all of them.
 
 ## Structure
 
@@ -140,5 +151,6 @@ Evaluating runs the student's code on your computer, without isolation. Creating
 
 - More ways to direct an AI: vibe coding, delegating a task to an agent, and the full OpenSpec cycle.
 - A final project in which the AI writes the code. For now, you write it yourself in every course.
+- Exercises that build images or use a real cluster.
 - More languages, and more AIs: the OpenAI API and OpenCode.
 - Learning from inside Claude Code, Codex or OpenCode, without VS Code.
