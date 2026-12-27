@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: '27'
+          elixir-version: '1.18'
+
+      # The runner already includes Rust, C, kubectl, Helm and Podman
+      - name: Check the tools
+        run: |
+          go version
+          rustc --version
+          javac -version
+          python3 --version
+          elixir --version
+          cc --version
+          make --version
+          kubectl version --client
+          helm version
+          podman --version
+
+      - run: npm ci
+
+      # Only the free tests: the *.live.ts ones call a real AI
+      - name: Test
+        shell: bash
+        run: npm test 2>&1 | tee "$RUNNER_TEMP/tests.log"
+
+      # A test skips itself when its language is missing, which would hide that it did not run
+      - name: Check that no language was skipped
+        run: |
+          if grep "is not installed" "$RUNNER_TEMP/tests.log"; then
+            echo "::error::Some tests were skipped because a language is missing"
+            exit 1
+          fi
+
+      - name: Package the extension
+        run: npm run package
