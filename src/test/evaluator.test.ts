@@ -121,7 +121,7 @@ suite('interfaces: catches checking for concrete types', async () => {
 
 suite('all exercises have a language and tests, and their starter code compiles but does not pass', async () => {
   const exerciseFiles = (await fs.readdir(EXAMPLES, { recursive: true })).filter((f) => path.basename(f) === 'exercise.json');
-  assert.ok(exerciseFiles.length >= 11);
+  assert.ok(exerciseFiles.length >= 12);
   for (const exerciseFile of exerciseFiles) {
     const { id, language } = readExercise(await fs.readFile(path.join(EXAMPLES, exerciseFile), 'utf8'));
     if (!await installed(language)) { continue; }
@@ -363,6 +363,33 @@ suite('kubernetes: reads what kustomize produces', async () => {
     assert.ok(r.kind === 'ran' && r.allPass, JSON.stringify(r));
   });
 }, 'kubernetes');
+
+suite('helm: correct solution, typical mistakes and syntax', async () => {
+  const course = 'helm-course/01-values/chart';
+  const starter = await example(course, 'templates/deployment.yaml');
+  const run = (template: string) => withFiles({}, async (folder) => {
+    await writeFiles(path.join(folder, 'chart'), {
+      'Chart.yaml': await example(course, 'Chart.yaml'), 'values.yaml': await example(course, 'values.yaml'), 'templates/deployment.yaml': template,
+    });
+    return evaluate(request('helm-01-values', folder));
+  });
+  const good = starter.replace('name: web', 'name: {{ .Release.Name }}-web').replace('replicas: 1', 'replicas: {{ .Values.replicas }}')
+    .replace('docker.io/library/nginx:latest', '{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}');
+  const bad = async (template: string) => {
+    const r = await run(template);
+    assert.ok(r.kind === 'ran', JSON.stringify(r));
+    return r.cases.filter((x) => !x.passes).map((x) => x.name);
+  };
+  assert.deepEqual(await bad(good), []);
+  assert.deepEqual(await bad(good.replace('.Values.replicas', '.Values.replicas | default 2')), ['accepts zero replicas']);
+  const noDefault = good.replace(' | default .Chart.AppVersion', '');
+  assert.deepEqual(await bad(noDefault.replace(/image: (.*)/, 'image: "$1"')), ['uses the version of the application when there is no tag']);
+  // Without quotes, "nginx:" is not valid YAML, and Helm says why
+  const invalid = await run(noDefault);
+  assert.ok(invalid.kind === 'does-not-compile');
+  assert.match(invalid.errors.join('\n'), /mapping values are not allowed/);
+  assert.equal((await run(good.replace('{{ .Values.replicas }}', '{{ .Values.replicas '))).kind, 'does-not-compile');
+}, 'helm');
 
 suite('adding a language only needs a folder', async () => {
   await withFiles({ 'language.json': '{ "name": "JavaScript", "check": ["node", "--version"], "run": ["node", "hidden.js"] }' }, (languageFolder) =>
