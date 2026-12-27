@@ -1,0 +1,16 @@
+{
+  "id": "c-01-memory",
+  "title": "Memory: trim a text",
+  "language": "c",
+  "mode": "you-code",
+  "minutes": 35,
+  "goals": [
+    "Reserve the exact memory that a string needs",
+    "Read a string without leaving its limits"
+  ],
+  "criteria": [
+    "Returns a new string that the caller can free",
+    "Does not modify the original text",
+    "Returns an empty string when there are only spaces"
+  ]
+}

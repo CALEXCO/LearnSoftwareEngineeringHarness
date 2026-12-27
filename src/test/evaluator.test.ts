@@ -35,6 +35,7 @@ async function withFiles<T>(files: Record<string, string>, use: (folder: string)
 
 const SOLUTION_FILES: Record<string, string> = {
   go: 'solution.go', python: 'dictionaries.py', rust: 'borrowing.rs', java: 'BankAccount.java',
+  c: 'trim.c',
 };
 
 const evaluateCode = (id: string, code: string, extra: Record<string, string> = {}) =>
@@ -119,7 +120,7 @@ suite('interfaces: catches checking for concrete types', async () => {
 
 suite('all exercises have a language and tests, and their starter code compiles but does not pass', async () => {
   const exerciseFiles = (await fs.readdir(EXAMPLES, { recursive: true })).filter((f) => path.basename(f) === 'exercise.json');
-  assert.ok(exerciseFiles.length >= 6);
+  assert.ok(exerciseFiles.length >= 7);
   for (const exerciseFile of exerciseFiles) {
     const { id, language } = readExercise(await fs.readFile(path.join(EXAMPLES, exerciseFile), 'utf8'));
     if (!await installed(language)) { continue; }
@@ -209,6 +210,53 @@ suite('java: correct solution and typical mistakes', async () => {
   assert.deepEqual(await failures(id, java('private', 'balance -= c; if (balance < 0) throw new IllegalStateException();')),
     ['rejects withdrawing more than the balance']);
 });
+
+const TRIM_H = { 'trim.h': 'char *trim(const char *text);\n' };
+const c = (body: string) => `#include "trim.h"\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\nchar *trim(const char *text) {\n${body}\n}\n`;
+const C_GOOD = `  while (*text == ' ') text++;
+  size_t n = strlen(text);
+  while (n > 0 && text[n - 1] == ' ') n--;
+  char *r = malloc(n + 1);
+  memcpy(r, text, n);
+  r[n] = '\\0';
+  return r;`;
+
+suite('c: correct solution, memory errors and crashes', async () => {
+  const id = 'c-01-memory';
+  const run = async (body: string) => {
+    const r = await evaluateCode(id, c(body), TRIM_H);
+    assert.ok(r.kind === 'ran', JSON.stringify(r));
+    return { ...r, bad: r.cases.filter((x) => !x.passes) };
+  };
+  const good = await run(C_GOOD);
+  assert.ok(good.allPass, JSON.stringify(good));
+  // One byte too few works by luck without the sanitizers
+  const short = await run(C_GOOD.replace('n + 1', 'n'));
+  assert.ok(short.bad.some((x) => x.name === 'removes the spaces at both ends'));
+  assert.match(short.bad[0].detail.join(), /heap-buffer-overflow.*trim\.c/);
+  assert.ok(!short.interrupted, 'a crash must not stop the other cases');
+  assert.deepEqual((await run(C_GOOD.replace('n > 0 && ', ''))).bad.map((x) => x.name), ['only spaces', 'empty text']);
+  assert.match((await run('  return trim(text);')).bad[0].detail.join(), /recursion/);
+  assert.match((await run('  int *p = NULL; *p = strlen(text); return NULL;')).bad[0].detail.join(), /null pointer/);
+  assert.match((await run('  (void)text; exit(0);')).bad[0].detail.join(), /ended the program/);
+  assert.deepEqual((await run(`  printf("looking");\n${C_GOOD}`)).cases[0].output, ['looking']);
+  assert.match((await run('  for (;;) puts(text);')).bad[0].detail.join(), /infinite loop/);
+  assert.equal((await evaluateCode(id, c('  return missing(text);'), TRIM_H)).kind, 'does-not-compile');
+  // Without time to find the lines, it still says what happened
+  await withFiles({}, async (languageFolder) => {
+    await fs.cp(path.join(LANGUAGES, 'c'), languageFolder, { recursive: true });
+    const harness = path.join(languageFolder, 'harness.h');
+    await fs.writeFile(harness, `#define HARNESS_LINES_SECONDS 0\n${await fs.readFile(harness, 'utf8')}`);
+    for (const [body, text] of [[C_GOOD.replace('n + 1', 'n'), /heap-buffer-overflow$/], ['  return trim(text);', /recursion/]] as const) {
+      const r = await withFiles({ 'trim.c': c(body), ...TRIM_H }, (folder) => evaluate({ ...request(id, folder), languageFolder }));
+      assert.ok(r.kind === 'ran' && !r.interrupted, JSON.stringify(r));
+      assert.match(r.cases[0].detail.join(), text);
+    }
+  });
+  // Their own main and tests do not get in the way
+  const own = 'int main(void) { return 0; }\n';
+  assert.ok((await evaluateCode(id, c(C_GOOD), { ...TRIM_H, 'main.c': own, 'tests.c': own })).kind === 'ran');
+}, 'c');
 
 suite('adding a language only needs a folder', async () => {
   await withFiles({ 'language.json': '{ "name": "JavaScript", "check": ["node", "--version"], "run": ["node", "hidden.js"] }' }, (languageFolder) =>

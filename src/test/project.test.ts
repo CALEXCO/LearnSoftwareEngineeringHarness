@@ -36,6 +36,8 @@ const sums: Record<string, { code: string; ok: string; tests: Files; test: strin
     tests: { 'tests.rs': 'mod sums;\n\n#[test]\nfn a() { assert_eq!(sums::add(2, 3), 5); }\n' } },
   java: { code: 'Sums.java', ok: 'public class Sums { static int add(int a, int b) { return a + b; } }\n', test: 'Tests.java', error: ['Sums.add', 'Sums.missing'],
     tests: { 'Tests.java': 'public class Tests {\n  public static void main(String[] args) {\n    Check.test("a", () -> Check.equal(5, Sums.add(2, 3)));\n  }\n}\n' } },
+  c: { code: 'sums.c', ok: 'int add(int a, int b) { return a + b; }\n', test: 'tests.c', error: ['add(2, 3)', 'missing(2, 3)'],
+    tests: { 'sums.h': 'int add(int a, int b);\n', 'tests.c': '#include <assert.h>\n#include "sums.h"\n\nint main(void) { assert(add(2, 3) == 5); }\n' } },
 };
 for (const [language, s] of Object.entries(sums)) {
   test(`${language}: runs the student's tests`, async (t) => {
