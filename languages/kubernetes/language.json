@@ -1,0 +1,36 @@
+{
+  "name": "Kubernetes",
+  "check": [
+    "kubectl",
+    "version",
+    "--client"
+  ],
+  "build": [
+    "node",
+    "build.mjs"
+  ],
+  "run": [
+    "node",
+    "hidden.mjs"
+  ],
+  "env": {
+    "NODE_TEST_CONTEXT": "",
+    "KUBECONFIG": "/dev/null"
+  },
+  "studentTests": {
+    "file": "tests.mjs",
+    "build": [
+      "node",
+      "build.mjs",
+      "tests.mjs"
+    ],
+    "run": [
+      "node",
+      "tests.mjs"
+    ],
+    "command": "node tests.mjs",
+    "helpers": [
+      "kubernetes.mjs"
+    ]
+  }
+}

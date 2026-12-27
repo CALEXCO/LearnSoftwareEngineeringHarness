@@ -1,0 +1,16 @@
+{
+  "id": "kubernetes-01-services",
+  "title": "Services: reach the pods",
+  "language": "kubernetes",
+  "mode": "you-code",
+  "minutes": 30,
+  "goals": [
+    "Choose pods with a selector",
+    "Tell the port of a Service from the port of a container"
+  ],
+  "criteria": [
+    "The Service chooses only the pods of the web",
+    "Sends its port 80 to the port of the container",
+    "Is reachable only inside the cluster"
+  ]
+}

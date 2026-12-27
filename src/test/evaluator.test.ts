@@ -5,6 +5,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { readExercise } from '../core/exercise';
 import { evaluate, isInstalled, readLanguage } from '../core/evaluator';
+import { writeFiles } from '../core/files';
 
 const root = path.join(__dirname, '..', '..');
 // The cases do not depend on each other: they run at the same time, four by four
@@ -35,7 +36,7 @@ async function withFiles<T>(files: Record<string, string>, use: (folder: string)
 
 const SOLUTION_FILES: Record<string, string> = {
   go: 'solution.go', python: 'dictionaries.py', rust: 'borrowing.rs', java: 'BankAccount.java',
-  c: 'trim.c', javascript: 'once.js', typescript: 'payments.ts', elixir: 'commands.ex',
+  c: 'trim.c', javascript: 'once.js', typescript: 'payments.ts', elixir: 'commands.ex', kubernetes: 'service.yaml',
 };
 
 const evaluateCode = (id: string, code: string, extra: Record<string, string> = {}) =>
@@ -120,7 +121,7 @@ suite('interfaces: catches checking for concrete types', async () => {
 
 suite('all exercises have a language and tests, and their starter code compiles but does not pass', async () => {
   const exerciseFiles = (await fs.readdir(EXAMPLES, { recursive: true })).filter((f) => path.basename(f) === 'exercise.json');
-  assert.ok(exerciseFiles.length >= 10);
+  assert.ok(exerciseFiles.length >= 11);
   for (const exerciseFile of exerciseFiles) {
     const { id, language } = readExercise(await fs.readFile(path.join(EXAMPLES, exerciseFile), 'utf8'));
     if (!await installed(language)) { continue; }
@@ -321,6 +322,47 @@ suite('elixir: correct solution, typical mistakes and recursion', async () => {
   const halts = await evaluateCode(id, elixir('  def parse(_), do: System.halt(0)'));
   assert.ok(!(halts.kind === 'ran' && halts.allPass));
 }, 'elixir');
+
+const example = async (course: string, file: string) => fs.readFile(path.join(EXAMPLES, course, file), 'utf8');
+
+suite('kubernetes: correct solution, typical mistakes and wrong types', async () => {
+  const id = 'kubernetes-01-services';
+  const deployment = { 'deployment.yaml': await example('kubernetes-course/01-services', 'deployment.yaml') };
+  const service = (selector: string, port: string, kind = 'Service') =>
+    `apiVersion: v1\nkind: ${kind}\nmetadata:\n  name: web\nspec:\n  selector: ${selector}\n  ports:\n    - ${port}\n`;
+  const both = '{ app: shop, tier: web }';
+  const bad = async (text: string) => {
+    const r = await evaluateCode(id, text, deployment);
+    assert.ok(r.kind === 'ran', JSON.stringify(r));
+    return r.cases.filter((x) => !x.passes).map((x) => x.name);
+  };
+  assert.deepEqual(await bad(service(both, '{ port: 80, targetPort: http }')), []);
+  assert.deepEqual(await bad(service(both, '{ port: 80, targetPort: 8080 }')), []);
+  assert.deepEqual(await bad(service(both, '{ port: 80 }')), ['sends them to the port of the container']);
+  assert.deepEqual(await bad(service('{ app: shop }', '{ port: 80, targetPort: 8080 }')), ['does not choose the pods of another tier or application']);
+  for (const [text, error] of [
+    [service(both, '{ port: "80" }'), /cannot unmarshal string.*port/], [service(both, '{ port: 80 }', 'Servce'), /no kind "Servce"/],
+    ['kind: [', /yaml/],
+  ] as const) {
+    const r = await evaluateCode(id, text, deployment);
+    assert.ok(r.kind === 'does-not-compile' && !r.signatureChanged, JSON.stringify(r));
+    assert.match(r.errors.join('\n'), error);
+  }
+}, 'kubernetes');
+
+suite('kubernetes: reads what kustomize produces', async () => {
+  const objects = { 'base/kustomization.yaml': 'resources: [map.yaml]\n', 'base/map.yaml': 'apiVersion: v1\nkind: ConfigMap\nmetadata: { name: c }\ndata: { a: "1" }\n',
+    'prod/kustomization.yaml': 'resources: [../base]\nnamePrefix: prod-\npatches:\n  - path: patch.yaml\n', 'prod/patch.yaml': 'apiVersion: v1\nkind: ConfigMap\nmetadata: { name: c }\ndata: { a: "2" }\n' };
+  const tests = { 'hidden.mjs': `import { check, end, expect } from './harness.mjs';\nimport { find, manifests } from './kubernetes.mjs';
+    check('overlay', () => expect('a', '2', find(manifests('prod'), 'ConfigMap', 'prod-c')?.data.a));\nend();` };
+  await withFiles({}, async (root) => {
+    const [folder, testsFolder] = [path.join(root, 'code'), path.join(root, 'tests')];
+    await writeFiles(folder, objects);
+    await writeFiles(testsFolder, tests);
+    const r = await evaluate({ folder, testsFolder, languageFolder: path.join(LANGUAGES, 'kubernetes') });
+    assert.ok(r.kind === 'ran' && r.allPass, JSON.stringify(r));
+  });
+}, 'kubernetes');
 
 suite('adding a language only needs a folder', async () => {
   await withFiles({ 'language.json': '{ "name": "JavaScript", "check": ["node", "--version"], "run": ["node", "hidden.js"] }' }, (languageFolder) =>
