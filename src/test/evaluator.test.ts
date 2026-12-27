@@ -35,7 +35,7 @@ async function withFiles<T>(files: Record<string, string>, use: (folder: string)
 
 const SOLUTION_FILES: Record<string, string> = {
   go: 'solution.go', python: 'dictionaries.py', rust: 'borrowing.rs', java: 'BankAccount.java',
-  c: 'trim.c', javascript: 'once.js', typescript: 'payments.ts',
+  c: 'trim.c', javascript: 'once.js', typescript: 'payments.ts', elixir: 'commands.ex',
 };
 
 const evaluateCode = (id: string, code: string, extra: Record<string, string> = {}) =>
@@ -120,7 +120,7 @@ suite('interfaces: catches checking for concrete types', async () => {
 
 suite('all exercises have a language and tests, and their starter code compiles but does not pass', async () => {
   const exerciseFiles = (await fs.readdir(EXAMPLES, { recursive: true })).filter((f) => path.basename(f) === 'exercise.json');
-  assert.ok(exerciseFiles.length >= 9);
+  assert.ok(exerciseFiles.length >= 10);
   for (const exerciseFile of exerciseFiles) {
     const { id, language } = readExercise(await fs.readFile(path.join(EXAMPLES, exerciseFile), 'utf8'));
     if (!await installed(language)) { continue; }
@@ -294,6 +294,33 @@ suite('typescript: correct solution, typical mistakes and type errors', async ()
   const own = await evaluateCode(id, ts(good), { 'project.test.ts': 'const x: number = "no";' });
   assert.ok(own.kind === 'ran' && own.allPass);
 }, 'typescript');
+
+const elixir = (body: string) => `defmodule Commands do\n${body}\nend\n`;
+
+suite('elixir: correct solution, typical mistakes and recursion', async () => {
+  const id = 'elixir-01-pattern-matching';
+  const good = `  def parse("list"), do: :list
+  def parse("add "), do: {:error, :empty_title}
+  def parse("add " <> title), do: {:add, title}
+  def parse("done " <> n) do
+    case Integer.parse(n) do
+      {n, ""} -> {:done, n}
+      _ -> {:error, :invalid_number}
+    end
+  end
+  def parse(_), do: {:error, :unknown_command}`;
+  assert.deepEqual(await failures(id, elixir(good)), []);
+  assert.deepEqual(await failures(id, elixir(good.replace('{n, ""}', '{n, _}'))), ['rejects a number followed by letters']);
+  assert.deepEqual(await failures(id, elixir(good.replace('  def parse(_), do: {:error, :unknown_command}', ''))), ['rejects an unknown command']);
+  // Without any base case, the compiler turns it into a loop, which ends by time
+  const endless = await evaluateCode(id, elixir('  def parse(""), do: []\n  def parse(t), do: [t | parse(t)]'));
+  assert.ok(endless.kind === 'ran' && !endless.allPass);
+  assert.match(endless.cases[0].detail.join(), /recursion/);
+  assert.equal((await evaluateCode(id, elixir('  def parse(t), do: missing(t)'))).kind, 'does-not-compile');
+  assert.equal((await evaluateCode(id, elixir('  def parse(t, do: t'))).kind, 'does-not-compile');
+  const halts = await evaluateCode(id, elixir('  def parse(_), do: System.halt(0)'));
+  assert.ok(!(halts.kind === 'ran' && halts.allPass));
+}, 'elixir');
 
 suite('adding a language only needs a folder', async () => {
   await withFiles({ 'language.json': '{ "name": "JavaScript", "check": ["node", "--version"], "run": ["node", "hidden.js"] }' }, (languageFolder) =>

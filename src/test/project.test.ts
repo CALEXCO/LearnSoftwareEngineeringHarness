@@ -42,6 +42,8 @@ const sums: Record<string, { code: string; ok: string; tests: Files; test: strin
     tests: { 'project.test.js': 'import assert from "node:assert/strict";\nimport { test } from "node:test";\nimport { add } from "./sums.js";\n\ntest("a", () => assert.equal(add(2, 3), 5));\n' } },
   typescript: { code: 'sums.ts', ok: 'export const add = (a: number, b: number): number => a + b;\n', test: 'project.test.ts', error: ['add(2, 3)', 'add("2", 3)'],
     tests: { 'project.test.ts': 'import assert from "node:assert/strict";\nimport { test } from "node:test";\nimport { add } from "./sums.ts";\n\ntest("a", () => assert.equal(add(2, 3), 5));\n' } },
+  elixir: { code: 'sums.ex', ok: 'defmodule Sums do\n  def add(a, b), do: a + b\nend\n', test: 'project_test.exs', error: ['assert ', 'assert (('],
+    tests: { 'project_test.exs': 'ExUnit.start()\n\ndefmodule ProjectTest do\n  use ExUnit.Case\n\n  test "a" do\n    assert Sums.add(2, 3) == 5\n  end\nend\n' } },
 };
 for (const [language, s] of Object.entries(sums)) {
   test(`${language}: runs the student's tests`, async (t) => {
