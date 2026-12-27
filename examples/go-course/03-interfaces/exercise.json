@@ -1,0 +1,16 @@
+{
+  "id": "go-03-interfaces",
+  "title": "Interfaces: shapes",
+  "language": "go",
+  "mode": "you-code",
+  "minutes": 40,
+  "goals": [
+    "Satisfy an interface implicitly",
+    "Write code that depends on the interface, not on concrete types"
+  ],
+  "criteria": [
+    "Rectangle and Circle satisfy Shape",
+    "TotalArea does not check concrete types",
+    "With no shapes, the total area is 0"
+  ]
+}

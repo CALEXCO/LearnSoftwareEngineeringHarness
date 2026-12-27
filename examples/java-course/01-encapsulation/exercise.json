@@ -1,0 +1,16 @@
+{
+  "id": "java-01-encapsulation",
+  "title": "OOP: a bank account",
+  "language": "java",
+  "mode": "you-code",
+  "minutes": 40,
+  "goals": [
+    "Protect the state of an object",
+    "Reject invalid operations with exceptions"
+  ],
+  "criteria": [
+    "The balance can never be negative",
+    "A rejected operation does not change the balance",
+    "Two accounts do not share their balance"
+  ]
+}

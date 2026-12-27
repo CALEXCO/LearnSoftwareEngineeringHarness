@@ -1,0 +1,16 @@
+{
+  "id": "python-01-dictionaries",
+  "title": "Dictionaries: group words",
+  "language": "python",
+  "mode": "you-code",
+  "minutes": 30,
+  "goals": [
+    "Build a dictionary of lists",
+    "Handle a key that does not exist yet"
+  ],
+  "criteria": [
+    "Keeps the original order inside each group",
+    "Keeps repeated words",
+    "Returns an empty dictionary for an empty list"
+  ]
+}

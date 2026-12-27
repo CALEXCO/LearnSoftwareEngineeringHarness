@@ -1,0 +1,16 @@
+{
+  "id": "rust-01-borrowing",
+  "title": "Borrowing: longest word",
+  "language": "rust",
+  "mode": "you-code",
+  "minutes": 35,
+  "goals": [
+    "Return a reference to borrowed data",
+    "Use Option when there may be no result"
+  ],
+  "criteria": [
+    "Returns the first word when there is a tie",
+    "Returns None when there are no words",
+    "Counts characters, not bytes"
+  ]
+}

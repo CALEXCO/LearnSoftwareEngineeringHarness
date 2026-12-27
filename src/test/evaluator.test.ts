@@ -1,0 +1,232 @@
+import test, { describe } from 'node:test';
+import assert from 'node:assert/strict';
+import * as fs from 'node:fs/promises';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { readExercise } from '../core/exercise';
+import { evaluate } from '../core/evaluator';
+
+const root = path.join(__dirname, '..', '..');
+// The cases do not depend on each other: they run at the same time, four by four
+const suite = (name: string, fn: () => Promise<void>) => { cases.push([name, fn]); };
+const cases: [string, () => Promise<void>][] = [];
+const LANGUAGES = path.join(root, 'languages');
+const TESTS = path.join(root, 'hidden-tests');
+const EXAMPLES = path.join(root, 'examples');
+
+// The id starts with the language: go-01-slices
+const request = (id: string, folder: string, signal?: AbortSignal) => ({
+  folder, languageFolder: path.join(LANGUAGES, id.split('-')[0]), testsFolder: path.join(TESTS, id), signal,
+});
+
+async function withFiles<T>(files: Record<string, string>, use: (folder: string) => Promise<T>): Promise<T> {
+  const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'student-'));
+  try {
+    for (const [name, text] of Object.entries(files)) {
+      await fs.writeFile(path.join(folder, name), text);
+    }
+    return await use(folder);
+  } finally {
+    await fs.rm(folder, { recursive: true });
+  }
+}
+
+const SOLUTION_FILES: Record<string, string> = {
+  go: 'solution.go', python: 'dictionaries.py', rust: 'borrowing.rs', java: 'BankAccount.java',
+};
+
+const evaluateCode = (id: string, code: string, extra: Record<string, string> = {}) =>
+  withFiles({ [SOLUTION_FILES[id.split('-')[0]]]: code, ...extra }, (folder) => evaluate(request(id, folder)));
+
+async function failures(id: string, code: string) {
+  const r = await evaluateCode(id, code);
+  assert.equal(r.kind, 'ran', JSON.stringify(r));
+  assert.ok(r.kind === 'ran');
+  const badOnes = r.cases.filter((c) => !c.passes);
+  assert.equal(r.allPass, badOnes.length === 0);
+  assert.ok(badOnes.every((c) => c.detail.length > 0), 'each failure must explain why');
+  return badOnes.map((c) => c.name);
+}
+
+const slices = (body: string) => `package slices\nfunc RemoveDuplicates(numbers []int) []int {\n${body}\n}\n`;
+const SLICES_GOOD = slices(`
+  seen := map[int]bool{}
+  var r []int
+  for _, n := range numbers { if !seen[n] { seen[n] = true; r = append(r, n) } }
+  return r`);
+
+const maps = (body: string) =>
+  `package maps\nimport "strings"\nfunc CountWords(text string) map[string]int {\n${body}\n}\n`;
+
+const interfaces = (total: string) => `package interfaces
+import "math"
+type Shape interface { Area() float64 }
+type Rectangle struct { Width, Height float64 }
+type Circle struct { Radius float64 }
+func (r Rectangle) Area() float64 { return r.Width * r.Height }
+func (c Circle) Area() float64 { return math.Pi * c.Radius * c.Radius }
+func TotalArea(shapes []Shape) float64 { t := 0.0
+  for _, f := range shapes { ${total} }
+  return t }
+`;
+
+suite('slices: correct solution', async () => {
+  assert.deepEqual(await failures('go-01-slices', SLICES_GOOD), []);
+});
+
+suite('slices: catches losing the order and modifying the input', async () => {
+  const usingSort = `package slices\nimport "slices"\nfunc RemoveDuplicates(n []int) []int { slices.Sort(n); return slices.Compact(n) }\n`;
+  const badOnes = await failures('go-01-slices', usingSort);
+  assert.ok(badOnes.includes('removes duplicates and keeps the order'));
+  assert.ok(badOnes.includes('does not modify the input slice'));
+});
+
+suite('slices: a panic makes only the affected cases fail', async () => {
+  const badOnes = await failures('go-01-slices', SLICES_GOOD.replace('seen :=', '_ = numbers[0]\n  seen :='));
+  assert.deepEqual(badOnes, ['empty slice', 'nil slice']);
+});
+
+suite('maps: correct solution', async () => {
+  assert.deepEqual(await failures('go-02-maps', maps(
+    'r := map[string]int{}; for _, p := range strings.Fields(strings.ToLower(text)) { r[p]++ }; return r')), []);
+});
+
+suite('maps: catches Split, uppercase and nil', async () => {
+  assert.deepEqual(await failures('go-02-maps', maps(
+    'r := map[string]int{}; for _, p := range strings.Split(strings.ToLower(text), " ") { r[p]++ }; return r')), [
+    'ignores repeated spaces',
+    'a text with only spaces has no words',
+    'returns an empty map, not nil, for an empty text',
+  ]);
+  assert.deepEqual(await failures('go-02-maps', maps(
+    'if text == "" { return nil }; r := map[string]int{}; for _, p := range strings.Fields(text) { r[p]++ }; return r')), [
+    'is case-insensitive',
+    'returns an empty map, not nil, for an empty text',
+  ]);
+});
+
+suite('interfaces: correct solution', async () => {
+  assert.deepEqual(await failures('go-03-interfaces', interfaces('t += f.Area()')), []);
+});
+
+suite('interfaces: catches checking for concrete types', async () => {
+  assert.deepEqual(await failures('go-03-interfaces', interfaces(
+    'switch v := f.(type) { case Rectangle: t += v.Area(); case Circle: t += v.Area() }')),
+  ['TotalArea works with a new shape']);
+});
+
+suite('all exercises have a language and tests, and their starter code compiles but does not pass', async () => {
+  const exerciseFiles = (await fs.readdir(EXAMPLES, { recursive: true })).filter((f) => path.basename(f) === 'exercise.json');
+  assert.ok(exerciseFiles.length >= 6);
+  for (const exerciseFile of exerciseFiles) {
+    const { id, language } = readExercise(await fs.readFile(path.join(EXAMPLES, exerciseFile), 'utf8'));
+    const r = await evaluate({
+      ...request(id, path.join(EXAMPLES, path.dirname(exerciseFile))), languageFolder: path.join(LANGUAGES, language),
+    });
+    assert.ok(r.kind === 'ran' && !r.interrupted && !r.allPass, `${id}: ${JSON.stringify(r)}`);
+  }
+});
+
+suite('tells a compile error from a changed signature', async () => {
+  const broken = await evaluateCode('go-01-slices', slices('return numberss'));
+  assert.ok(broken.kind === 'does-not-compile' && !broken.signatureChanged);
+  assert.match(broken.errors.join('\n'), /solution\.go:3.*numberss/);
+  const signature = await evaluateCode('go-01-slices', 'package slices\nfunc RemoveDuplicates(n []string) []string { return n }\n');
+  assert.ok(signature.kind === 'does-not-compile' && signature.signatureChanged);
+});
+
+suite('an infinite loop and infinite recursion are explained', async () => {
+  for (const [body, text] of [['for {}', /infinite loop/], ['return RemoveDuplicates(numbers)', /recursion/]] as const) {
+    const r = await evaluateCode('go-01-slices', slices(body));
+    assert.ok(r.kind === 'ran' && r.interrupted && !r.allPass, JSON.stringify(r));
+    assert.match(r.cases.find((c) => !c.passes)!.detail.join(), text);
+  }
+});
+
+suite('os.Exit(0) does not count as passing', async () => {
+  const r = await evaluateCode('go-01-slices', 'package slices\nimport "os"\nfunc RemoveDuplicates(n []int) []int { os.Exit(0); return n }\n');
+  assert.ok(!(r.kind === 'ran' && r.allPass));
+});
+
+suite('separates what the student prints and ignores their own tests', async () => {
+  const r = await evaluateCode('go-01-slices',
+    'package slices\nimport "fmt"\nfunc RemoveDuplicates(n []int) []int { fmt.Println("looking", n); return nil }\n',
+    { 'my_test.go': 'package slices\nthis does not compile' });
+  assert.ok(r.kind === 'ran');
+  assert.deepEqual(r.cases[0].output, ['looking [3 1 3 2 1]']);
+  assert.equal(r.cases[0].detail.length, 1);
+});
+
+suite('can be canceled', async () => {
+  const control = new AbortController();
+  const evaluation = evaluate(request('go-01-slices', path.join(EXAMPLES, 'go-course', '01-slices'), control.signal));
+  setTimeout(() => control.abort(), 30);
+  await assert.rejects(evaluation, /canceled|abort/i);
+});
+
+const python = (body: string) => `def group_by_length(words):\n${body}\n`;
+
+suite('python: correct solution, typical mistakes and syntax', async () => {
+  const id = 'python-01-dictionaries';
+  assert.deepEqual(await failures(id, python('  r = {}\n  for w in words: r.setdefault(len(w), []).append(w)\n  return r')), []);
+  assert.deepEqual(await failures(id, python('  r = {}\n  for w in sorted(set(words)): r.setdefault(len(w), []).append(w)\n  return r')),
+    ['groups words by length', 'keeps the original order', 'keeps repeated words']);
+  // A KeyError makes only the cases with words fail
+  assert.deepEqual((await failures(id, python('  r = {}\n  for w in words: r[len(w)].append(w)\n  return r'))).includes('empty list'), false);
+  assert.equal((await evaluateCode(id, 'def group_by_length(words)\n  return {}\n')).kind, 'does-not-compile');
+  assert.equal((await evaluateCode(id, 'def other(words): return {}\n')).kind, 'does-not-start');
+});
+
+const rust = (body: string) => `pub fn longest_word(text: &str) -> Option<&str> {\n${body}\n}\n`;
+
+suite('rust: correct solution, typical mistakes and panic', async () => {
+  const id = 'rust-01-borrowing';
+  assert.deepEqual(await failures(id, rust('text.split_whitespace().rev().max_by_key(|w| w.chars().count())')), []);
+  assert.deepEqual(await failures(id, rust('text.split_whitespace().max_by_key(|w| w.len())')),
+    ['returns the first word when there is a tie', 'counts characters, not bytes']);
+  assert.deepEqual(await failures(id, rust('Some(text.split_whitespace().rev().max_by_key(|w| w.chars().count()).unwrap())')),
+    ['empty text', 'only spaces']);
+  assert.equal((await evaluateCode(id, rust('Some(String::from(text).as_str())'))).kind, 'does-not-compile');
+});
+
+const java = (field: string, withdraw: string) => `public class BankAccount {
+  ${field} long balance;
+  private void positive(long c) { if (c <= 0) throw new IllegalArgumentException(); }
+  public void deposit(long c) { positive(c); balance += c; }
+  public void withdraw(long c) { positive(c); ${withdraw} }
+  public long getBalance() { return balance; }
+}`;
+
+suite('java: correct solution and typical mistakes', async () => {
+  const id = 'java-01-encapsulation';
+  const ok = 'if (c > balance) throw new IllegalStateException(); balance -= c;';
+  assert.deepEqual(await failures(id, java('private', ok)), []);
+  assert.deepEqual(await failures(id, java('public', ok)), ['the state is private']);
+  assert.ok((await failures(id, java('private static', ok))).includes('two accounts do not share their balance'));
+  assert.deepEqual(await failures(id, java('private', 'balance -= c; if (balance < 0) throw new IllegalStateException();')),
+    ['rejects withdrawing more than the balance']);
+});
+
+suite('adding a language only needs a folder', async () => {
+  await withFiles({ 'language.json': '{ "name": "JavaScript", "check": ["node", "--version"], "run": ["node", "hidden.js"] }' }, (languageFolder) =>
+    withFiles({
+      'hidden.js': `const { sum } = require('./sum.js');
+        console.log('@@case adds'); console.log(sum(2, 2) === 4 ? '@@pass' : '@@fail expected 4'); console.log('@@end');`,
+    }, (testsFolder) =>
+      withFiles({ 'sum.js': 'exports.sum = (a, b) => a + b;' }, async (folder) => {
+        const r = await evaluate({ folder, languageFolder, testsFolder });
+        assert.ok(r.kind === 'ran' && r.allPass && r.cases[0].name === 'adds', JSON.stringify(r));
+      })));
+});
+
+suite('endless printing is cut off and a missing command is explained', async () => {
+  const r = await evaluateCode('python-01-dictionaries', python('  while True: print("x" * 1000)'));
+  assert.ok(r.kind === 'ran' && !r.allPass);
+  assert.match(r.cases[0].detail.join(), /printed too much/);
+  await withFiles({ 'language.json': '{ "name": "X", "check": ["x"], "run": ["does-not-exist-x"] }' }, (languageFolder) =>
+    assert.rejects(evaluate({ ...request('go-01-slices', languageFolder), languageFolder }), /does-not-exist-x/));
+});
+
+describe('evaluator', { concurrency: 4 }, () => {
+  for (const [name, fn] of cases) { test(name, fn); }
+});

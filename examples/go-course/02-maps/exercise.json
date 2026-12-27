@@ -1,0 +1,16 @@
+{
+  "id": "go-02-maps",
+  "title": "Maps: count words",
+  "language": "go",
+  "mode": "you-code",
+  "minutes": 35,
+  "goals": [
+    "Create and update a map",
+    "Understand the zero value of a missing key"
+  ],
+  "criteria": [
+    "Is case-insensitive",
+    "Ignores repeated spaces",
+    "Returns an empty map, not nil, for an empty text"
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "id": "go-01-slices",
+  "title": "Slices: remove duplicates",
+  "language": "go",
+  "mode": "you-code",
+  "minutes": 30,
+  "goals": [
+    "Iterate over a slice",
+    "Build a new slice with append"
+  ],
+  "criteria": [
+    "Keeps the order of first appearance",
+    "Does not modify the input slice",
+    "Works with an empty or nil slice"
+  ]
+}
