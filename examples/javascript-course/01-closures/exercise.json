@@ -1,0 +1,16 @@
+{
+  "id": "javascript-01-closures",
+  "title": "Closures: run only once",
+  "language": "javascript",
+  "mode": "you-code",
+  "minutes": 30,
+  "goals": [
+    "Return a function that remembers a value",
+    "Pass any arguments to another function"
+  ],
+  "criteria": [
+    "Calls the original function only once",
+    "Always returns the first result, even if it is `undefined`",
+    "Each wrapped function has its own memory"
+  ]
+}

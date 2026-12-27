@@ -35,7 +35,7 @@ async function withFiles<T>(files: Record<string, string>, use: (folder: string)
 
 const SOLUTION_FILES: Record<string, string> = {
   go: 'solution.go', python: 'dictionaries.py', rust: 'borrowing.rs', java: 'BankAccount.java',
-  c: 'trim.c',
+  c: 'trim.c', javascript: 'once.js',
 };
 
 const evaluateCode = (id: string, code: string, extra: Record<string, string> = {}) =>
@@ -120,7 +120,7 @@ suite('interfaces: catches checking for concrete types', async () => {
 
 suite('all exercises have a language and tests, and their starter code compiles but does not pass', async () => {
   const exerciseFiles = (await fs.readdir(EXAMPLES, { recursive: true })).filter((f) => path.basename(f) === 'exercise.json');
-  assert.ok(exerciseFiles.length >= 7);
+  assert.ok(exerciseFiles.length >= 8);
   for (const exerciseFile of exerciseFiles) {
     const { id, language } = readExercise(await fs.readFile(path.join(EXAMPLES, exerciseFile), 'utf8'));
     if (!await installed(language)) { continue; }
@@ -257,6 +257,23 @@ suite('c: correct solution, memory errors and crashes', async () => {
   const own = 'int main(void) { return 0; }\n';
   assert.ok((await evaluateCode(id, c(C_GOOD), { ...TRIM_H, 'main.c': own, 'tests.c': own })).kind === 'ran');
 }, 'c');
+
+const js = (body: string) => `export function once(fn) {\n${body}\n}\n`;
+
+suite('javascript: correct solution, typical mistakes and syntax', async () => {
+  const id = 'javascript-01-closures';
+  const good = '  let done = false; let r;\n  return (...a) => { if (!done) { done = true; r = fn(...a); } return r; };';
+  assert.deepEqual(await failures(id, js(good)), []);
+  assert.deepEqual(await failures(id, js('  let r;\n  return (...a) => r ??= fn(...a);')), ['does not call twice a function that returns undefined']);
+  assert.deepEqual(await failures(id, `let done = false; let r;\n${js(good.replace('let done = false; let r;', ''))}`),
+    ['repeats the first result', 'passes all the arguments', 'does not call twice a function that returns undefined', 'two functions do not share their result']);
+  assert.equal((await evaluateCode(id, js('  return (;'))).kind, 'does-not-compile');
+  assert.equal((await evaluateCode(id, 'export const other = 1;\n')).kind, 'does-not-start');
+  const exits = await evaluateCode(id, js('  process.exit(0);'));
+  assert.ok(exits.kind === 'ran' && exits.interrupted && !exits.allPass);
+  const own = await evaluateCode(id, js(good), { 'project.test.js': 'this does not compile' });
+  assert.ok(own.kind === 'ran' && own.allPass);
+});
 
 suite('adding a language only needs a folder', async () => {
   await withFiles({ 'language.json': '{ "name": "JavaScript", "check": ["node", "--version"], "run": ["node", "hidden.js"] }' }, (languageFolder) =>

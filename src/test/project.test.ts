@@ -38,6 +38,8 @@ const sums: Record<string, { code: string; ok: string; tests: Files; test: strin
     tests: { 'Tests.java': 'public class Tests {\n  public static void main(String[] args) {\n    Check.test("a", () -> Check.equal(5, Sums.add(2, 3)));\n  }\n}\n' } },
   c: { code: 'sums.c', ok: 'int add(int a, int b) { return a + b; }\n', test: 'tests.c', error: ['add(2, 3)', 'missing(2, 3)'],
     tests: { 'sums.h': 'int add(int a, int b);\n', 'tests.c': '#include <assert.h>\n#include "sums.h"\n\nint main(void) { assert(add(2, 3) == 5); }\n' } },
+  javascript: { code: 'sums.js', ok: 'export const add = (a, b) => a + b;\n', test: 'project.test.js', error: ['equal', '(('],
+    tests: { 'project.test.js': 'import assert from "node:assert/strict";\nimport { test } from "node:test";\nimport { add } from "./sums.js";\n\ntest("a", () => assert.equal(add(2, 3), 5));\n' } },
 };
 for (const [language, s] of Object.entries(sums)) {
   test(`${language}: runs the student's tests`, async (t) => {
