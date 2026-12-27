@@ -13,7 +13,8 @@ import { report } from '../core/report';
 import { compose, object, text } from '../core/messages';
 
 const LANGUAGES = path.join(__dirname, '..', '..', 'languages');
-const available: AvailableLanguage[] = [['go', 'Go'], ['python', 'Python'], ['rust', 'Rust'], ['java', 'Java']]
+const available: AvailableLanguage[] = [['go', 'Go'], ['python', 'Python'], ['rust', 'Rust'], ['java', 'Java'], ['c', 'C'], ['javascript', 'JavaScript'],
+  ['typescript', 'TypeScript'], ['elixir', 'Elixir'], ['kubernetes', 'Kubernetes'], ['helm', 'Helm'], ['podman', 'Podman']]
   .map(([id, name]) => ({ id, name, installed: true }));
 
 const students = [
@@ -21,6 +22,13 @@ const students = [
   { language: 'java', topic: 'I want to learn OOP', persona: 'You know basic Python functions, no classes. You want to use Java, build a small shop system and have 2 hours per week.' },
   { language: 'python', topic: 'Quiero aprender Python desde cero', persona: 'You have never programmed. You want to automate boring tasks and have 5 hours per week.' },
   { language: 'go', topic: 'I want to learn concurrency in Go', persona: 'You know Go syntax and slices well, but have never used goroutines. You want to build a web crawler and have 4 hours per week.' },
+  { language: 'c', topic: 'I want to learn C', persona: 'You know Python well, have never managed memory. You want to understand pointers, build a small text tool and have 3 hours per week.' },
+  { language: 'javascript', topic: 'Quiero aprender JavaScript', persona: 'You know basic Python. You want to build the logic of a small web shop and have 3 hours per week.' },
+  { language: 'typescript', topic: 'I want to learn TypeScript', persona: 'You know JavaScript well, but have never used types. You want to model orders and payments and have 2 hours per week.' },
+  { language: 'elixir', topic: 'I want to learn Elixir', persona: 'You know Ruby well, have never done functional programming. You want to build a chat server and have 3 hours per week.' },
+  { language: 'kubernetes', topic: 'Quiero aprender Kubernetes', persona: 'You know Docker and basic YAML, have never used Kubernetes. You want to deploy a web shop and have 3 hours per week.' },
+  { language: 'helm', topic: 'I want to learn Helm', persona: 'You know Kubernetes manifests well, have never written a chart. You want to package a web application for several customers and have 2 hours per week.' },
+  { language: 'podman', topic: 'I want to learn Podman', persona: 'You know Linux and Python, have never written a Containerfile. You want to package a web application with its database and have 2 hours per week.' },
 ];
 
 async function tryOut({ language, topic, persona }: (typeof students)[number], model: string) {

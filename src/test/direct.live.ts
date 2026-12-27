@@ -121,5 +121,5 @@ async function tryOut(language: string, kind: Kind, model: string) {
 }
 
 const [filter, model = 'sonnet'] = process.argv.slice(2);
-void Promise.all(['go', 'python', 'rust', 'java'].filter((l) => !filter || l === filter)
+void Promise.all(['go', 'python', 'rust', 'java', 'c', 'javascript', 'typescript', 'elixir', 'kubernetes', 'helm', 'podman'].filter((l) => !filter || l === filter)
   .flatMap((l) => (['specify', 'review'] as const).map((t) => tryOut(l, t, model))));

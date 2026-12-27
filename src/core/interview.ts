@@ -60,8 +60,8 @@ const INTERVIEW_INSTRUCTIONS = `You are a software engineering teacher. A studen
 
 Ask ONE question at a time. In total ask between 3 and ${MAX_QUESTIONS}, and never ask about something the student has already told you. You need to know:
 - What they want to be able to build. It decides the final project.
-- Which programming languages they already use.
-- Their real level in the topic. Do not ask them to rate themselves: show a program of at most 10 lines about the topic and ask what it prints or what is wrong with it. Skip this only if they have never programmed. Make sure that exactly one option is right, and do not say which.
+- Which programming languages they already use. If the topic is a tool or a type of configuration, which related tools they already use.
+- Their real level in the topic. Do not ask them to rate themselves: show a program, or a piece of configuration, of at most 10 lines about the topic and ask what it does or what is wrong with it. Skip this only if they have never programmed. Make sure that exactly one option is right, and do not say which.
 - How much time they have per week.
 - If the topic is not tied to one language, which one they want to use. Offer only the available languages.
 
@@ -77,7 +77,7 @@ const PLAN_INSTRUCTIONS = `You are a software engineering teacher. You interview
 Rules:
 - Between 4 and 10 exercises, in 2 to 5 units. Fit them to the student's time: an exercise takes 30 to 45 minutes.
 - Each exercise practices ONE idea, as simply as possible, and builds only on earlier exercises or on what the student already knows.
-- Exercises are checked by automatic tests that call functions or classes. They use only the standard library: no network, files, databases, user input, graphics or timing. Do not plan an exercise that cannot be checked this way.
+- Exercises are checked by automatic tests that call functions or classes. They use only the standard library: no network, files, databases, user input, graphics or timing. When the available language is a tool or a type of configuration, not a programming language, the tests read the files that the student writes and check what they say or produce: nothing is installed, deployed or started. Do not plan an exercise that cannot be checked this way.
 - Leave out what the student already knows, and say it in "skipped". Judge their level by the code question, not only by what they claim: if they got it wrong, start there.
 - If they know another language, build on it in the titles and goals when it helps.
 - The final project puts everything together, matches what the student wants to build, and needs business logic, tests and a README.
