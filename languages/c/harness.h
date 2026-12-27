@@ -2,6 +2,7 @@
 #ifndef HARNESS_H
 #define HARNESS_H
 
+#include <sanitizer/asan_interface.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <stdbool.h>
@@ -11,6 +12,7 @@
 #include <sys/mman.h>
 #include <sys/resource.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 // Shared with the process of the case
@@ -34,6 +36,29 @@ static void fail(const char *format, ...) {
     _exit(0);
 }
 
+static const char *const HARNESS_NO_BASE_CASE = "your code keeps calling itself. Is the base case of the recursion missing?";
+
+// Finding the line of a crash can take seconds on a busy computer, and the tests have a time limit.
+// After this time, the next crashes only say what happened.
+#ifndef HARNESS_LINES_SECONDS
+#define HARNESS_LINES_SECONDS 1.5
+#endif
+static struct timespec harness_start;
+
+static bool harness_late(void) {
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (double)(now.tv_sec - harness_start.tv_sec) + (double)(now.tv_nsec - harness_start.tv_nsec) / 1e9 > HARNESS_LINES_SECONDS;
+}
+
+// AddressSanitizer calls it before it looks for the lines
+void __asan_on_error(void) {
+    if (!harness_late()) return;
+    const char *what = __asan_get_report_description();
+    if (strstr(what, "stack-overflow")) fail("%s", HARNESS_NO_BASE_CASE);
+    fail("your code crashed: %s", what);
+}
+
 // Explains a crash with what the sanitizers wrote, which also goes to stderr.
 static void harness_explain(FILE *errors, int status) {
     char line[2000], cause[2000] = "";
@@ -46,7 +71,7 @@ static void harness_explain(FILE *errors, int status) {
         if (found && !*cause) snprintf(cause, sizeof cause, "%s", found);
     }
     if (strstr(cause, "stack-overflow")) {
-        printf("\n@@fail your code keeps calling itself. Is the base case of the recursion missing?\n");
+        printf("\n@@fail %s\n", HARNESS_NO_BASE_CASE);
     } else if (*cause) {
         printf("\n@@fail your code crashed: %s\n", cause);
     } else if (WIFSIGNALED(status)) {
@@ -60,6 +85,7 @@ static void harness_explain(FILE *errors, int status) {
 __attribute__((unused))
 static void check(const char *name, void (*verify)(void)) {
     if (!harness_result) {
+        clock_gettime(CLOCK_MONOTONIC, &harness_start);
         setvbuf(stdout, NULL, _IOLBF, BUFSIZ);
         harness_result = mmap(NULL, sizeof *harness_result, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANON, -1, 0);
         if (harness_result == MAP_FAILED) { perror("mmap"); exit(1); }
@@ -76,6 +102,9 @@ static void check(const char *name, void (*verify)(void)) {
         struct rlimit most = { 10000000, 10000000 };
         setrlimit(RLIMIT_FSIZE, &most);
         dup2(fileno(errors), STDERR_FILENO);
+        // macOS forgets it after fork, and without it nobody can report that the stack is full
+        static char spare[1 << 20];
+        sigaltstack(&(stack_t){ .ss_sp = spare, .ss_size = sizeof spare }, NULL);
         verify();
         harness_result->finished = true;
         fflush(stdout);
@@ -87,6 +116,14 @@ static void check(const char *name, void (*verify)(void)) {
     else if (*harness_result->failure) printf("\n@@fail %s\n", harness_result->failure);
     else printf("\n@@pass\n");
     fclose(errors);
+
+    // Finding the line of a crash starts a slow program. After the first crash, start it here once: the next cases share it
+    static bool ready;
+    if (!harness_result->finished && !ready && !harness_late()) {
+        char line[200];
+        __sanitizer_symbolize_pc((void *)check, "%L", line, sizeof line);
+        ready = true;
+    }
 }
 
 __attribute__((unused))

@@ -1,0 +1,16 @@
+{
+  "id": "elixir-01-pattern-matching",
+  "title": "Pattern matching: read commands",
+  "language": "elixir",
+  "mode": "you-code",
+  "minutes": 35,
+  "goals": [
+    "Choose what to do with patterns in function heads",
+    "Return tagged tuples"
+  ],
+  "criteria": [
+    "Keeps the full title of a task",
+    "Converts the number of a task to an integer",
+    "Returns an error for anything else"
+  ]
+}

@@ -1,0 +1,5 @@
+replicas: 2
+image:
+  repository: docker.io/library/nginx
+  # Empty: use the appVersion of the chart
+  tag: ""

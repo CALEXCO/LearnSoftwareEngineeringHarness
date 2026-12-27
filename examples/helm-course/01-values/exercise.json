@@ -1,0 +1,16 @@
+{
+  "id": "helm-01-values",
+  "title": "Values: configure a deployment",
+  "language": "helm",
+  "mode": "you-code",
+  "minutes": 35,
+  "goals": [
+    "Read values in a template",
+    "Use another value when one is empty"
+  ],
+  "criteria": [
+    "Uses the number of replicas from the values",
+    "Uses the version of the chart when there is no tag",
+    "Two releases do not share a name"
+  ]
+}

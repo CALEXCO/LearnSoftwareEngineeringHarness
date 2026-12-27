@@ -3,13 +3,17 @@ import assert from 'node:assert/strict';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { readExercise } from '../core/exercise';
-import { evaluate } from '../core/evaluator';
+import { evaluate, isInstalled, readLanguage } from '../core/evaluator';
+import { writeFiles } from '../core/files';
 
 const root = path.join(__dirname, '..', '..');
 // The cases do not depend on each other: they run at the same time, four by four
-const suite = (name: string, fn: () => Promise<void>) => { cases.push([name, fn]); };
-const cases: [string, () => Promise<void>][] = [];
+// With a language, the case is skipped if that language is not installed
+const suite = (name: string, fn: () => Promise<void>, language?: string) => { cases.push([name, fn, language]); };
+const cases: [string, () => Promise<void>, string?][] = [];
+const installed = async (language: string) => isInstalled(await readLanguage(path.join(LANGUAGES, language)));
 const LANGUAGES = path.join(root, 'languages');
 const TESTS = path.join(root, 'hidden-tests');
 const EXAMPLES = path.join(root, 'examples');
@@ -33,6 +37,7 @@ async function withFiles<T>(files: Record<string, string>, use: (folder: string)
 
 const SOLUTION_FILES: Record<string, string> = {
   go: 'solution.go', python: 'dictionaries.py', rust: 'borrowing.rs', java: 'BankAccount.java',
+  c: 'trim.c', javascript: 'once.js', typescript: 'payments.ts', elixir: 'commands.ex', kubernetes: 'service.yaml', podman: 'Containerfile',
 };
 
 const evaluateCode = (id: string, code: string, extra: Record<string, string> = {}) =>
@@ -117,9 +122,10 @@ suite('interfaces: catches checking for concrete types', async () => {
 
 suite('all exercises have a language and tests, and their starter code compiles but does not pass', async () => {
   const exerciseFiles = (await fs.readdir(EXAMPLES, { recursive: true })).filter((f) => path.basename(f) === 'exercise.json');
-  assert.ok(exerciseFiles.length >= 6);
+  assert.ok(exerciseFiles.length >= 13);
   for (const exerciseFile of exerciseFiles) {
     const { id, language } = readExercise(await fs.readFile(path.join(EXAMPLES, exerciseFile), 'utf8'));
+    if (!await installed(language)) { continue; }
     const r = await evaluate({
       ...request(id, path.join(EXAMPLES, path.dirname(exerciseFile))), languageFolder: path.join(LANGUAGES, language),
     });
@@ -207,6 +213,250 @@ suite('java: correct solution and typical mistakes', async () => {
     ['rejects withdrawing more than the balance']);
 });
 
+const TRIM_H = { 'trim.h': 'char *trim(const char *text);\n' };
+const c = (body: string) => `#include "trim.h"\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\nchar *trim(const char *text) {\n${body}\n}\n`;
+const C_GOOD = `  while (*text == ' ') text++;
+  size_t n = strlen(text);
+  while (n > 0 && text[n - 1] == ' ') n--;
+  char *r = malloc(n + 1);
+  memcpy(r, text, n);
+  r[n] = '\\0';
+  return r;`;
+
+suite('c: correct solution, memory errors and crashes', async () => {
+  const id = 'c-01-memory';
+  const run = async (body: string) => {
+    const r = await evaluateCode(id, c(body), TRIM_H);
+    assert.ok(r.kind === 'ran', JSON.stringify(r));
+    return { ...r, bad: r.cases.filter((x) => !x.passes) };
+  };
+  const good = await run(C_GOOD);
+  assert.ok(good.allPass, JSON.stringify(good));
+  // One byte too few works by luck without the sanitizers
+  const short = await run(C_GOOD.replace('n + 1', 'n'));
+  assert.ok(short.bad.some((x) => x.name === 'removes the spaces at both ends'));
+  assert.match(short.bad[0].detail.join(), /heap-buffer-overflow.*trim\.c/);
+  assert.ok(!short.interrupted, 'a crash must not stop the other cases');
+  assert.deepEqual((await run(C_GOOD.replace('n > 0 && ', ''))).bad.map((x) => x.name), ['only spaces', 'empty text']);
+  assert.match((await run('  return trim(text);')).bad[0].detail.join(), /recursion/);
+  assert.match((await run('  int *p = NULL; *p = strlen(text); return NULL;')).bad[0].detail.join(), /null pointer/);
+  assert.match((await run('  (void)text; exit(0);')).bad[0].detail.join(), /ended the program/);
+  assert.deepEqual((await run(`  printf("looking");\n${C_GOOD}`)).cases[0].output, ['looking']);
+  assert.match((await run('  for (;;) puts(text);')).bad[0].detail.join(), /infinite loop/);
+  assert.equal((await evaluateCode(id, c('  return missing(text);'), TRIM_H)).kind, 'does-not-compile');
+  // Without time to find the lines, it still says what happened
+  await withFiles({}, async (languageFolder) => {
+    await fs.cp(path.join(LANGUAGES, 'c'), languageFolder, { recursive: true });
+    const harness = path.join(languageFolder, 'harness.h');
+    await fs.writeFile(harness, `#define HARNESS_LINES_SECONDS 0\n${await fs.readFile(harness, 'utf8')}`);
+    for (const [body, text] of [[C_GOOD.replace('n + 1', 'n'), /heap-buffer-overflow$/], ['  return trim(text);', /recursion/]] as const) {
+      const r = await withFiles({ 'trim.c': c(body), ...TRIM_H }, (folder) => evaluate({ ...request(id, folder), languageFolder }));
+      assert.ok(r.kind === 'ran' && !r.interrupted, JSON.stringify(r));
+      assert.match(r.cases[0].detail.join(), text);
+    }
+  });
+  // Their own main and tests do not get in the way
+  const own = 'int main(void) { return 0; }\n';
+  assert.ok((await evaluateCode(id, c(C_GOOD), { ...TRIM_H, 'main.c': own, 'tests.c': own })).kind === 'ran');
+}, 'c');
+
+const js = (body: string) => `export function once(fn) {\n${body}\n}\n`;
+
+suite('javascript: correct solution, typical mistakes and syntax', async () => {
+  const id = 'javascript-01-closures';
+  const good = '  let done = false; let r;\n  return (...a) => { if (!done) { done = true; r = fn(...a); } return r; };';
+  assert.deepEqual(await failures(id, js(good)), []);
+  assert.deepEqual(await failures(id, js('  let r;\n  return (...a) => r ??= fn(...a);')), ['does not call twice a function that returns undefined']);
+  assert.deepEqual(await failures(id, `let done = false; let r;\n${js(good.replace('let done = false; let r;', ''))}`),
+    ['repeats the first result', 'passes all the arguments', 'does not call twice a function that returns undefined', 'two functions do not share their result']);
+  assert.equal((await evaluateCode(id, js('  return (;'))).kind, 'does-not-compile');
+  assert.equal((await evaluateCode(id, 'export const other = 1;\n')).kind, 'does-not-start');
+  const exits = await evaluateCode(id, js('  process.exit(0);'));
+  assert.ok(exits.kind === 'ran' && exits.interrupted && !exits.allPass);
+  const own = await evaluateCode(id, js(good), { 'project.test.js': 'this does not compile' });
+  assert.ok(own.kind === 'ran' && own.allPass);
+});
+
+const ts = (body: string, result = 'number') => `export type Payment =
+  | { status: "pending" | "paid"; cents: number }
+  | { status: "refunded"; cents: number; returnedCents: number };
+export function totalReceived(payments: Payment[]): ${result} {\n${body}\n}\n`;
+
+suite('typescript: correct solution, typical mistakes and type errors', async () => {
+  const id = 'typescript-01-unions';
+  const good = '  let t = 0;\n  for (const p of payments) {\n    if (p.status === "paid") t += p.cents;\n    if (p.status === "refunded") t += p.cents - p.returnedCents;\n  }\n  return t;';
+  assert.deepEqual(await failures(id, ts(good)), []);
+  assert.deepEqual(await failures(id, ts('  return payments.reduce((t, p) => t + p.cents, 0);')),
+    ['ignores the pending payments', 'subtracts what was returned', 'a full refund adds nothing']);
+  const narrow = await evaluateCode(id, ts('  return payments.reduce((t, p) => t + p.returnedCents, 0);'));
+  assert.ok(narrow.kind === 'does-not-compile' && !narrow.signatureChanged);
+  assert.match(narrow.errors.join('\n'), /payments\.ts.*returnedCents/);
+  const signature = await evaluateCode(id, ts('  return String(payments);', 'string'));
+  assert.ok(signature.kind === 'does-not-compile' && signature.signatureChanged);
+  const own = await evaluateCode(id, ts(good), { 'project.test.ts': 'const x: number = "no";' });
+  assert.ok(own.kind === 'ran' && own.allPass);
+}, 'typescript');
+
+const elixir = (body: string) => `defmodule Commands do\n${body}\nend\n`;
+
+suite('elixir: correct solution, typical mistakes and recursion', async () => {
+  const id = 'elixir-01-pattern-matching';
+  const good = `  def parse("list"), do: :list
+  def parse("add "), do: {:error, :empty_title}
+  def parse("add " <> title), do: {:add, title}
+  def parse("done " <> n) do
+    case Integer.parse(n) do
+      {n, ""} -> {:done, n}
+      _ -> {:error, :invalid_number}
+    end
+  end
+  def parse(_), do: {:error, :unknown_command}`;
+  assert.deepEqual(await failures(id, elixir(good)), []);
+  assert.deepEqual(await failures(id, elixir(good.replace('{n, ""}', '{n, _}'))), ['rejects a number followed by letters']);
+  assert.deepEqual(await failures(id, elixir(good.replace('  def parse(_), do: {:error, :unknown_command}', ''))), ['rejects an unknown command']);
+  // Without any base case, the compiler turns it into a loop, which ends by time
+  const endless = await evaluateCode(id, elixir('  def parse(""), do: []\n  def parse(t), do: [t | parse(t)]'));
+  assert.ok(endless.kind === 'ran' && !endless.allPass);
+  assert.match(endless.cases[0].detail.join(), /recursion/);
+  assert.equal((await evaluateCode(id, elixir('  def parse(t), do: missing(t)'))).kind, 'does-not-compile');
+  assert.equal((await evaluateCode(id, elixir('  def parse(t, do: t'))).kind, 'does-not-compile');
+  const halts = await evaluateCode(id, elixir('  def parse(_), do: System.halt(0)'));
+  assert.ok(!(halts.kind === 'ran' && halts.allPass));
+}, 'elixir');
+
+const example = async (course: string, file: string) => fs.readFile(path.join(EXAMPLES, course, file), 'utf8');
+
+suite('kubernetes: correct solution, typical mistakes and wrong types', async () => {
+  const id = 'kubernetes-01-services';
+  const deployment = { 'deployment.yaml': await example('kubernetes-course/01-services', 'deployment.yaml') };
+  const service = (selector: string, port: string, kind = 'Service') =>
+    `apiVersion: v1\nkind: ${kind}\nmetadata:\n  name: web\nspec:\n  selector: ${selector}\n  ports:\n    - ${port}\n`;
+  const both = '{ app: shop, tier: web }';
+  const bad = async (text: string) => {
+    const r = await evaluateCode(id, text, deployment);
+    assert.ok(r.kind === 'ran', JSON.stringify(r));
+    return r.cases.filter((x) => !x.passes).map((x) => x.name);
+  };
+  assert.deepEqual(await bad(service(both, '{ port: 80, targetPort: http }')), []);
+  assert.deepEqual(await bad(service(both, '{ port: 80, targetPort: 8080 }')), []);
+  assert.deepEqual(await bad(service(both, '{ port: 80 }')), ['sends them to the port of the container']);
+  assert.deepEqual(await bad(service('{ app: shop }', '{ port: 80, targetPort: 8080 }')), ['does not choose the pods of another tier or application']);
+  for (const [text, error] of [
+    [service(both, '{ port: "80" }'), /cannot unmarshal string.*port/], [service(both, '{ port: 80 }', 'Servce'), /no kind "Servce"/],
+    ['kind: [', /yaml/],
+  ] as const) {
+    const r = await evaluateCode(id, text, deployment);
+    assert.ok(r.kind === 'does-not-compile' && !r.signatureChanged, JSON.stringify(r));
+    assert.match(r.errors.join('\n'), error);
+  }
+}, 'kubernetes');
+
+suite('kubernetes: reads what kustomize produces', async () => {
+  const objects = { 'base/kustomization.yaml': 'resources: [map.yaml]\n', 'base/map.yaml': 'apiVersion: v1\nkind: ConfigMap\nmetadata: { name: c }\ndata: { a: "1" }\n',
+    'prod/kustomization.yaml': 'resources: [../base]\nnamePrefix: prod-\npatches:\n  - path: patch.yaml\n', 'prod/patch.yaml': 'apiVersion: v1\nkind: ConfigMap\nmetadata: { name: c }\ndata: { a: "2" }\n' };
+  const tests = { 'hidden.mjs': `import { check, end, expect } from './harness.mjs';\nimport { find, manifests } from './kubernetes.mjs';
+    check('overlay', () => expect('a', '2', find(manifests('prod'), 'ConfigMap', 'prod-c')?.data.a));\nend();` };
+  await withFiles({}, async (root) => {
+    const [folder, testsFolder] = [path.join(root, 'code'), path.join(root, 'tests')];
+    await writeFiles(folder, objects);
+    await writeFiles(testsFolder, tests);
+    const r = await evaluate({ folder, testsFolder, languageFolder: path.join(LANGUAGES, 'kubernetes') });
+    assert.ok(r.kind === 'ran' && r.allPass, JSON.stringify(r));
+  });
+}, 'kubernetes');
+
+suite('helm: correct solution, typical mistakes and syntax', async () => {
+  const course = 'helm-course/01-values/chart';
+  const starter = await example(course, 'templates/deployment.yaml');
+  const run = (template: string) => withFiles({}, async (folder) => {
+    await writeFiles(path.join(folder, 'chart'), {
+      'Chart.yaml': await example(course, 'Chart.yaml'), 'values.yaml': await example(course, 'values.yaml'), 'templates/deployment.yaml': template,
+    });
+    return evaluate(request('helm-01-values', folder));
+  });
+  const good = starter.replace('name: web', 'name: {{ .Release.Name }}-web').replace('replicas: 1', 'replicas: {{ .Values.replicas }}')
+    .replace('docker.io/library/nginx:latest', '{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}');
+  const bad = async (template: string) => {
+    const r = await run(template);
+    assert.ok(r.kind === 'ran', JSON.stringify(r));
+    return r.cases.filter((x) => !x.passes).map((x) => x.name);
+  };
+  assert.deepEqual(await bad(good), []);
+  assert.deepEqual(await bad(good.replace('.Values.replicas', '.Values.replicas | default 2')), ['accepts zero replicas']);
+  const noDefault = good.replace(' | default .Chart.AppVersion', '');
+  assert.deepEqual(await bad(noDefault.replace(/image: (.*)/, 'image: "$1"')), ['uses the version of the application when there is no tag']);
+  // Without quotes, "nginx:" is not valid YAML, and Helm says why
+  const invalid = await run(noDefault);
+  assert.ok(invalid.kind === 'does-not-compile');
+  assert.match(invalid.errors.join('\n'), /mapping values are not allowed/);
+  assert.equal((await run(good.replace('{{ .Values.replicas }}', '{{ .Values.replicas '))).kind, 'does-not-compile');
+}, 'helm');
+
+suite('podman: correct solution, typical mistakes and format', async () => {
+  const id = 'podman-01-stages';
+  const extra = { 'main.go': 'package main\n' };
+  const good = `FROM docker.io/library/golang:1.24 AS build
+WORKDIR /src
+COPY main.go .
+RUN CGO_ENABLED=0 go build \\
+  # a comment does not end the instruction
+  -o /out/server main.go
+
+FROM docker.io/library/alpine:3.22
+COPY --from=build /out/server /usr/local/bin/
+USER 1000
+EXPOSE 8080
+ENTRYPOINT ["/usr/local/bin/server"]
+`;
+  const bad = async (text: string) => {
+    const r = await evaluateCode(id, text, extra);
+    assert.ok(r.kind === 'ran', JSON.stringify(r));
+    return r.cases.filter((x) => !x.passes).map((x) => x.name);
+  };
+  assert.deepEqual(await bad(good), []);
+  assert.deepEqual(await bad(good.replace('USER 1000\n', '')), ['does not run as root']);
+  assert.deepEqual(await bad(good.replace('["/usr/local/bin/server"]', '/usr/local/bin/server')), ['starts the program without a shell']);
+  assert.deepEqual(await bad(good.replace('USER 1000\n', '').replace('WORKDIR /src', 'USER 1000\nWORKDIR /src')), ['does not run as root']);
+  for (const [text, error] of [
+    [good.replace('EXPOSE', 'EXPOSED'), /Containerfile:\d+: unknown instruction/], [good.replace('COPY main.go', 'COPY other.go'), /Containerfile:3: COPY cannot find "other\.go"/],
+    ['# nothing\n', /no FROM/],
+  ] as const) {
+    const r = await evaluateCode(id, text, extra);
+    assert.ok(r.kind === 'does-not-compile', JSON.stringify(r));
+    assert.match(r.errors.join('\n'), error);
+  }
+}, 'podman');
+
+suite('podman: reads variables, inherited stages and Quadlet files', async () => {
+  const { containerfile, quadlet } = await import(pathToFileURL(path.join(LANGUAGES, 'podman', 'podman.mjs')).href);
+  const [base, final] = containerfile(`ARG VERSION=3.13
+FROM python:\${VERSION}-slim AS base
+ARG PORT=80
+ENV PORT=\${PORT} NAME="a b"
+WORKDIR /app
+CMD ["old"]
+FROM base
+WORKDIR data
+EXPOSE $PORT/tcp 53/udp
+LABEL a=1 b="two words"
+RUN <<EOF
+FROM nothing
+EOF
+ENTRYPOINT ["run"]
+`);
+  assert.equal(base.from, 'python:3.13-slim');
+  assert.deepEqual(final.config, { env: { PORT: '80', NAME: 'a b' }, labels: { a: '1', b: 'two words' }, ports: ['80', '53/udp'], volumes: [],
+    user: undefined, workdir: '/app/data', entrypoint: ['run'], cmd: undefined });
+  await withFiles({ 'web.container': '# web\n[Container]\nImage=nginx\nVolume=a:/a\nVolume=b:/b\n' }, async (folder) =>
+    assert.deepEqual(quadlet(path.join(folder, 'web.container')), { Container: { Image: ['nginx'], Volume: ['a:/a', 'b:/b'] } }));
+});
+
+test('the languages that are tested with JavaScript share the same harness', async () => {
+  const [first, ...others] = await Promise.all(['javascript/harness.js', 'kubernetes/harness.mjs', 'helm/harness.mjs', 'podman/harness.mjs']
+    .map((f) => fs.readFile(path.join(LANGUAGES, f), 'utf8')));
+  for (const other of others) { assert.equal(other, first); }
+});
+
 suite('adding a language only needs a folder', async () => {
   await withFiles({ 'language.json': '{ "name": "JavaScript", "check": ["node", "--version"], "run": ["node", "hidden.js"] }' }, (languageFolder) =>
     withFiles({
@@ -228,5 +478,10 @@ suite('endless printing is cut off and a missing command is explained', async ()
 });
 
 describe('evaluator', { concurrency: 4 }, () => {
-  for (const [name, fn] of cases) { test(name, fn); }
+  for (const [name, fn, language] of cases) {
+    test(name, async (t) => {
+      if (language && !await installed(language)) { t.skip(`${language} is not installed`); return; }
+      await fn();
+    });
+  }
 });

@@ -7,7 +7,7 @@ import { createProject } from '../core/projectCreator';
 import { Course, saveFinalProject, projectReady } from '../core/course';
 import { readExercise } from '../core/exercise';
 import { Plan } from '../core/interview';
-import { readLanguage, runStudentTests } from '../core/evaluator';
+import { isInstalled, readLanguage, runStudentTests } from '../core/evaluator';
 import { writeFiles, Files } from '../core/files';
 import { projectReport } from '../core/report';
 import { teacherPage } from '../core/page';
@@ -26,7 +26,7 @@ const folderWith = async (f: Files) => {
   return c;
 };
 
-// The student's tests, in the four languages: they pass, fail and do not compile
+// The student's tests, in every language: they pass, fail and do not compile
 const sums: Record<string, { code: string; ok: string; tests: Files; test: string; error: [string, string] }> = {
   python: { code: 'sums.py', ok: 'def add(a, b):\n    return a + b\n', test: 'test_project.py', error: ['assertEqual', '(('],
     tests: { 'test_project.py': 'import unittest\nfrom sums import add\nclass T(unittest.TestCase):\n    def test_a(self):\n        self.assertEqual(add(2, 3), 5)\n' } },
@@ -36,9 +36,24 @@ const sums: Record<string, { code: string; ok: string; tests: Files; test: strin
     tests: { 'tests.rs': 'mod sums;\n\n#[test]\nfn a() { assert_eq!(sums::add(2, 3), 5); }\n' } },
   java: { code: 'Sums.java', ok: 'public class Sums { static int add(int a, int b) { return a + b; } }\n', test: 'Tests.java', error: ['Sums.add', 'Sums.missing'],
     tests: { 'Tests.java': 'public class Tests {\n  public static void main(String[] args) {\n    Check.test("a", () -> Check.equal(5, Sums.add(2, 3)));\n  }\n}\n' } },
+  c: { code: 'sums.c', ok: 'int add(int a, int b) { return a + b; }\n', test: 'tests.c', error: ['add(2, 3)', 'missing(2, 3)'],
+    tests: { 'sums.h': 'int add(int a, int b);\n', 'tests.c': '#include <assert.h>\n#include "sums.h"\n\nint main(void) { assert(add(2, 3) == 5); }\n' } },
+  javascript: { code: 'sums.js', ok: 'export const add = (a, b) => a + b;\n', test: 'project.test.js', error: ['equal', '(('],
+    tests: { 'project.test.js': 'import assert from "node:assert/strict";\nimport { test } from "node:test";\nimport { add } from "./sums.js";\n\ntest("a", () => assert.equal(add(2, 3), 5));\n' } },
+  typescript: { code: 'sums.ts', ok: 'export const add = (a: number, b: number): number => a + b;\n', test: 'project.test.ts', error: ['add(2, 3)', 'add("2", 3)'],
+    tests: { 'project.test.ts': 'import assert from "node:assert/strict";\nimport { test } from "node:test";\nimport { add } from "./sums.ts";\n\ntest("a", () => assert.equal(add(2, 3), 5));\n' } },
+  kubernetes: { code: 'map.yaml', ok: 'apiVersion: v1\nkind: ConfigMap\nmetadata: { name: c }\ndata: { sum: "a + b" }\n', test: 'tests.mjs', error: ['equal', '(('],
+    tests: { 'tests.mjs': 'import assert from "node:assert/strict";\nimport { test } from "node:test";\nimport { find, manifests } from "./kubernetes.mjs";\n\ntest("a", () => assert.equal(find(manifests(), "ConfigMap", "c")?.data.sum, "a + b"));\n' } },
+  helm: { code: 'chart/templates/map.yaml', ok: 'apiVersion: v1\nkind: ConfigMap\nmetadata: { name: c }\ndata: { sum: "a + b{{ .Values.x }}" }\n', test: 'tests.mjs', error: ['equal', '(('],
+    tests: { 'chart/Chart.yaml': 'apiVersion: v2\nname: c\nversion: 0.1.0\n', 'tests.mjs': 'import assert from "node:assert/strict";\nimport { test } from "node:test";\nimport { find, render } from "./helm.mjs";\n\ntest("a", () => assert.equal(find(render({ x: 1 }), "ConfigMap", "c")?.data.sum, "a + b1"));\n' } },
+  podman: { code: 'Containerfile', ok: 'FROM alpine:3.22\nCMD ["a + b"]\n', test: 'tests.mjs', error: ['deepEqual', '(('],
+    tests: { 'tests.mjs': 'import assert from "node:assert/strict";\nimport { test } from "node:test";\nimport { containerfile } from "./podman.mjs";\n\ntest("a", () => assert.deepEqual(containerfile().at(-1)?.config.cmd, ["a + b"]));\n' } },
+  elixir: { code: 'sums.ex', ok: 'defmodule Sums do\n  def add(a, b), do: a + b\nend\n', test: 'project_test.exs', error: ['assert ', 'assert (('],
+    tests: { 'project_test.exs': 'ExUnit.start()\n\ndefmodule ProjectTest do\n  use ExUnit.Case\n\n  test "a" do\n    assert Sums.add(2, 3) == 5\n  end\nend\n' } },
 };
 for (const [language, s] of Object.entries(sums)) {
-  test(`${language}: runs the student's tests`, async () => {
+  test(`${language}: runs the student's tests`, async (t) => {
+    if (!await isInstalled(await readLanguage(path.join(LANGUAGES, language)))) { t.skip(`${language} is not installed`); return; }
     const runTests = async (f: Files) => runStudentTests({ folder: await folderWith(f), languageFolder: path.join(LANGUAGES, language) });
     const [ok, bad, broken] = await Promise.all([
       runTests({ [s.code]: s.ok, ...s.tests }),
