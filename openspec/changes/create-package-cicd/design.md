@@ -27,13 +27,13 @@
   It fails if the release exists, so nothing is replaced.
 - **File name without the version.** This keeps the `releases/latest/download/` link fixed.
 - **First version `0.1.0`.** `0.0.1` is already installed from local builds, and the two would look the same.
-- **Keep the publisher `local`.** VS Code stores courses and progress under `publisher.name`. Changing it makes existing courses disappear from the extension.
+- **Publisher `calexco`, before the first release.** VS Code stores courses and progress under `publisher.name`. Changing it later makes the courses of the users disappear from the extension.
 
 ## Risks / Trade-offs
 
-- [Making the repository public shows all its history, including the owner's personal email in the commits] → The owner reviews it first (task 3.1). A quick search for common API key formats found none.
-- [There is no `LICENSE`, so others have no permission to reuse the code] → The owner decides in task 3.1. It does not block the download.
-- [The publisher `local` gets harder to change once there are users] → The owner confirms it in task 3.1, before the first release.
+- [The history has the owner's personal email, and GitHub keeps the old commits of pull requests] → Publish a new repository with the same name and the email rewritten. The old one is renamed and stays private.
+- [Without a license, others could not reuse the code] → `LICENSE` is MIT, and the package includes it.
+- [The owner's own courses are stored under `local.learn-se-harness`] → Copy them to `calexco.learn-se-harness`.
 - [`prompts/` and `media/` are not in git yet, and packaging needs them] → Merge the pending work before the tag (task 3.2).
 - [VS Code does not update an extension installed from a file] → The README says how to update.
 - [A release has a bug] → Publish a higher version. For something serious, also delete the release, and the link goes back to the previous one.
