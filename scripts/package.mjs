@@ -10,7 +10,7 @@ const p = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 const target = path.join(root, `${p.name}.vsix`);
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vsix-'));
 try {
-  for (const f of ['package.json', p.icon, 'out', 'languages', 'hidden-tests', 'prompts']) {
+  for (const f of ['package.json', 'LICENSE', p.icon, 'out', 'languages', 'hidden-tests', 'prompts']) {
     fs.cpSync(path.join(root, f), path.join(tmp, 'extension', f), {
       recursive: true, filter: (r) => !r.endsWith('.map') && r !== path.join(root, 'out', 'test') && !/__pycache__|\.DS_Store/.test(r),
     });

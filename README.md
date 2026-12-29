@@ -35,6 +35,7 @@ It teaches in US English, inside your own editor, and works with any programming
   - [Add a language](#add-a-language)
   - [Structure](#structure)
 - [Not done yet](#not-done-yet)
+- [License](#license)
 
 ## What it does
 
@@ -310,3 +311,7 @@ The student's solution, the language folder and the hidden tests are copied toge
 - Exercises that build images or use a real cluster.
 - More languages, and more AIs: the OpenAI API and OpenCode.
 - Learning from inside Claude Code, Codex or OpenCode, without VS Code.
+
+## License
+
+[MIT](LICENSE): you can use, change and share the code if you keep the copyright notice.
