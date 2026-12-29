@@ -15,7 +15,7 @@
     "hidden.exs"
   ],
   "env": {
-    "ELIXIR_ERL_OPTIONS": "+fnu +hmax 100000000"
+    "ELIXIR_ERL_OPTIONS": "+fnu +hmax 20000000"
   },
   "studentTests": {
     "file": "project_test.exs",
