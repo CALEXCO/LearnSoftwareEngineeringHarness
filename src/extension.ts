@@ -7,6 +7,8 @@ import { withNotice, createTurn, messageOf } from './notices';
 import { copilot, copilotModels } from './copilot';
 import { Direct } from './direct';
 import { askAI } from './chooseAI';
+import { customizeTeacher } from './customizeTeacher';
+import { CustomPrompts, useCustomPrompts } from './core/prompts';
 import { Store, COURSE_FILE } from './core/store';
 import { BEFORE, BUILD_FOLDER, AFTER } from './core/direct';
 import { Exercise, readExercise } from './core/exercise';
@@ -26,6 +28,8 @@ const appearance: Record<Status, { badge: string; color: string; text: string }>
 
 export async function activate(context: vscode.ExtensionContext) {
   const store = new Store(context.globalStorageUri.fsPath);
+  const prompts = new CustomPrompts(path.join(context.globalStorageUri.fsPath, 'prompts'));
+  useCustomPrompts(prompts);
   const progress = new Progress({
     read: (id) => store.exercise(id).status,
     save: (id, status) => store.updateExercise(id, { status }),
@@ -264,6 +268,7 @@ export async function activate(context: vscode.ExtensionContext) {
       exclusively(async () => { await evaluateFile(uri); })),
     vscode.commands.registerCommand('learnSE.askTeacher', (uri?: vscode.Uri) => exclusively(() => ask(uri))),
     vscode.commands.registerCommand('learnSE.chooseAI', () => learn.changeAI()),
+    vscode.commands.registerCommand('learnSE.customizeTeacher', () => customizeTeacher(prompts)),
     // Only for development: shows the three colors without spending anything
     vscode.commands.registerCommand('learnSE.changeStatus', async (id?: string, status?: Status) => {
       if (!inDevelopment) { return; }

@@ -27,7 +27,7 @@ export function coursePage(p: Screen, nonce: string, ai = { name: 'Claude', mode
   const notice = p.notice ? `<p class="warning" role="status">${richText(p.notice)}</p>` : '';
   // The notice is next to the buttons: if there is one, the page does not move
   return renderDocument('Learn', `${body(p, notice, ai.name)}
-<p class="muted">AI: ${escapeHtml(ai.name)}${ai.model ? ` (${escapeHtml(ai.model)})` : ''} · <button type="button" class="link" data-action="choose-ai">Change</button></p>`, nonce, !p.notice);
+<p class="muted">AI: ${escapeHtml(ai.name)}${ai.model ? ` (${escapeHtml(ai.model)})` : ''} · <button type="button" class="link" data-action="choose-ai">Change</button> · <button type="button" class="link" data-action="customize-teacher">Customize the teacher</button></p>`, nonce, !p.notice);
 }
 
 function body(p: Screen, notice: string, ai: string): string {
