@@ -34,6 +34,15 @@ Press **Change** at the bottom of the **Learn** panel, or run **Learn SE Harness
 
 The first time you use Copilot, VS Code may ask for your permission. Some Copilot models cannot be used by extensions: if you see that message, choose **Auto**.
 
+## Customize the teacher
+
+Press **Customize the teacher** at the bottom of the **Learn** panel, or run **Learn SE Harness: Customize the Teacher** from the Command Palette. Choose what to change: how it reviews an exercise, how it reviews the final project, or how it checks your explanation. Your copy opens as a Markdown file. Edit it and save it: the teacher uses it from the next review, in all your courses.
+
+- Write `{language}` where you want the name of the language.
+- Some rules always apply, whatever you write: the teacher does not give you the solution or a grade, trusts the tests, accepts only an explanation that shows understanding, and answers in US English.
+- To go back, open the same list and press the arrow next to a customized item. Your version goes to the trash.
+- When you update the extension, your version stays as it is.
+
 ## Use it in several projects
 
 Right-click a folder in the Explorer and choose **Learn Here**:
@@ -130,6 +139,12 @@ There is no grade, and the number of tests does not matter: only whether they fi
 
 It uses the AI that you choose, with your account: each review and each answer counts toward your usage or costs money. It has no tools to read your files, and never receives the hidden tests or the reference solution.
 
+The instructions for the AI are in `prompts/`, in one Markdown file for each agent: `interviewer.md`, `exercise-creator.md`, `gap-checker.md`, `project-creator.md`, `direct-creator.md`, `client.md`, `builder.md` and `teacher.md`.
+
+- Each task of the agent is a section that starts with a line such as `# review-exercise`. The AI receives only the section of its task, without that line. Do not write another line with only `# ` and a name in lowercase: it would start a new section.
+- The code fills in the names in braces, such as `{language}`. `{common}` is the `common` section of the same file.
+- The `fixed-*` sections of `teacher.md` are the rules that a student cannot change: they are added only to customized instructions.
+
 If you change the instructions, these scripts try them with the real Claude, and use your account. To try them with Codex, add `codex` at the end, for example `npm run try-direct -- python codex`:
 
 | Script | What it does |
@@ -145,7 +160,8 @@ Leave out the language to try all of them.
 
 - `src/core/`: the core. It does not depend on VS Code.
   - `interview.ts` interview and plan, `generator.ts` exercises, `projectCreator.ts` and `project.ts` final project, `evaluator.ts` running tests, `store.ts` courses and progress, `ai.ts`, `claude.ts` and `codex.ts` the AIs, `teacher.ts` teacher, `directCreator.ts` and `direct.ts` exercises to direct an AI.
-- `src/extension.ts`, `src/learn.ts`, `src/direct.ts`, `src/chooseAI.ts` and `src/copilot.ts`: connect the core with VS Code.
+- `src/extension.ts`, `src/learn.ts`, `src/direct.ts`, `src/chooseAI.ts`, `src/customizeTeacher.ts` and `src/copilot.ts`: connect the core with VS Code.
+- `prompts/`: the instructions for the AI.
 - `languages/<language>/`: how to build and run each language.
 - `examples/`: sample exercises. A folder is an exercise if it has a valid `exercise.json`.
 - `hidden-tests/<id>/`: the tests of the sample exercises. Those of the exercises and projects that the AI creates are in the extension's storage: if you copy a course to another computer, you cannot evaluate it there.

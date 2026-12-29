@@ -277,6 +277,7 @@ export class Learn implements vscode.Disposable {
   async receive(m: Message) {
     if (m.action === 'open') { await this.openExercise(Number(m.value)); return; }
     if (m.action === 'choose-ai') { await this.changeAI(); return; }
+    if (m.action === 'customize-teacher') { await vscode.commands.executeCommand('learnSE.customizeTeacher'); return; }
     if (m.action === 'open-project') { await this.openProject(); return; }
     await this.inTurn(async () => {
       const before = this.current;
