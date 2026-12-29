@@ -35,6 +35,7 @@ F5 (fn+F5 on a Mac) opens a window with the extension and the sample courses. Th
 - `src/*.ts`: the VS Code part. `copilot.ts` is here because it needs the VS Code API.
 - `src/test/*.test.ts`: free tests with a fake AI. `*.live.ts`: the paid ones.
 - `languages/`, `hidden-tests/`, `examples/`: described in `README.md`.
+- `media/`: the icon and the screenshots of `README.md`. `package.mjs` takes the images out of the packaged README, because VS Code would show them broken.
 
 ## Conventions
 

@@ -4,6 +4,7 @@
   "description": "Learn software engineering with exercises and an AI teacher",
   "version": "0.0.1",
   "publisher": "local",
+  "icon": "media/icon.png",
   "private": true,
   "engines": {
     "vscode": "^1.100.0"
