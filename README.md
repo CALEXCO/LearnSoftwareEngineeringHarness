@@ -6,7 +6,7 @@ A VS Code extension to learn software engineering: a short interview, a plan wit
 
 You need what you want to learn (see the next table) and one of these AIs, signed in: the `claude` CLI, the `codex` CLI, or GitHub Copilot in VS Code.
 
-1. Run `npm install` and `npm run package`. This creates `learn-se-harness.vsix`.
+1. Download [`learn-se-harness.vsix`](https://github.com/CALEXCO/LearnSoftwareEngineeringHarness/releases/latest/download/learn-se-harness.vsix). This link always has the latest version.
 2. In VS Code, open the Command Palette (Cmd+Shift+P), run **Extensions: Install from VSIX...** and choose that file.
 
 | To learn | Install |
@@ -20,7 +20,7 @@ You need what you want to learn (see the next table) and one of these AIs, signe
 
 Kubernetes, Helm and Podman exercises need no cluster and no Podman machine: the tests read your files, but deploy nothing and build no images.
 
-It then works in any folder. After you change the code, repeat both steps and reload the window.
+It then works in any folder. VS Code does not update it by itself: to get a new version, repeat both steps and reload the window. You keep your courses and your progress.
 
 ## Choose the AI
 
@@ -47,6 +47,8 @@ Your progress belongs to the course, not to the folder that you open: you can op
 
 ## Develop it
 
+You need [Node.js](https://nodejs.org) 22 or later and a copy of this repository.
+
 1. Run `npm install`.
 2. Open this folder in VS Code and press **F5** (on a Mac, usually **fn+F5**), or choose **Run > Start Debugging** from the menu. Another window opens with the sample courses.
 3. Save a change in `go-course/02-maps/maps.go`: the folder turns from red to yellow.
@@ -56,6 +58,31 @@ Your progress belongs to the course, not to the folder that you open: you can op
 To see the colors for free, run **Learn SE Harness: Change exercise status (development only)** from the Command Palette (Cmd+Shift+P).
 
 `npm test` checks everything without using the AI.
+
+### Install it from the source code
+
+This creates `learn-se-harness.vsix` with your changes and installs it. Then reload the window.
+
+```bash
+npm install
+npm run package
+code --install-extension learn-se-harness.vsix
+```
+
+### Publish a version
+
+1. Change the version, for example to 0.2.0: `npm version 0.2.0 --no-git-tag-version`.
+2. Commit the change and merge it into `main`.
+3. Tag that commit of `main` with `v` and the same version, and push the tag:
+
+   ```bash
+   git switch main
+   git pull
+   git tag v0.2.0
+   git push origin v0.2.0
+   ```
+
+GitHub Actions runs the tests, creates the file and publishes it as a release. If the tag does not match the version in `package.json`, or a test fails, it publishes nothing. A published version is never replaced: to correct it, publish a higher one.
 
 ## Learn a topic
 
