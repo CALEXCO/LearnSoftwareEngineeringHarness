@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Learn SE Harness">
+  <rect width="256" height="256" rx="56" fill="#17324D"/>
+  <!-- A mortarboard -->
+  <path d="M128 38 24 86l104 48 104-48z" fill="#FFFFFF"/>
+  <!-- The tassel ends in the green of a completed exercise -->
+  <path d="M212 95v58" fill="none" stroke="#3FCF8E" stroke-width="10" stroke-linecap="round"/>
+  <circle cx="212" cy="166" r="15" fill="#3FCF8E"/>
+  <!-- Under it, the student's code: </> -->
+  <g fill="none" stroke="#F2B84B" stroke-width="17" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M87 153l-29 27 29 27"/>
+    <path d="M155 153l29 27-29 27"/>
+    <path d="M133 148l-24 64"/>
+  </g>
+</svg>
