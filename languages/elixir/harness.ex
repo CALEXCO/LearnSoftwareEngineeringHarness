@@ -3,8 +3,8 @@ defmodule Harness do
     defexception [:message]
   end
 
-  # In words of 8 bytes: 400 MB
-  @max_memory 50_000_000
+  # In words of 8 bytes: 64 MB. With more, endless recursion takes too long to fill it on a slow computer
+  @max_memory 8_000_000
 
   @doc "Runs one case in its own process. It fails by calling expect or fail."
   def check(name, verify) do
