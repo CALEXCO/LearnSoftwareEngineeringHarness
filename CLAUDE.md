@@ -31,7 +31,7 @@ F5 (fn+F5 on a Mac) opens a window with the extension and the sample courses. Th
   - `interview.ts` interview and plan; `generator.ts`, `projectCreator.ts`, `directCreator.ts` create and check content; `evaluator.ts`, `project.ts`, `direct.ts` evaluate the student; `teacher.ts` the teacher.
   - `store.ts`: courses and progress, one file each in the extension's global storage. `course.json` identifies a course folder even if it moves.
   - `page.ts`, `coursePage.ts`, `directPage.ts`: the HTML of the panels.
-- `prompts/<group>/<name>.md`: the instructions for the AI. `prompts.ts` loads them and fills in `{name}` and `{common}`. Do not write instructions in the code. The student can change the three in `TEACHER_PROMPTS`; `fixed-*.md` has the rules that they cannot change. Never add there a prompt that receives hidden data, such as `direct/judge-correction`.
+- `prompts/<agent>.md`: the instructions for the AI, one file per agent with a `# <task>` section for each task. `prompts.ts` loads the section `<agent>/<task>` and fills in `{name}` and `{common}` (the `common` section of the same file). Do not write instructions in the code. The student can change the three in `TEACHER_PROMPTS`; the `fixed-*` sections have the rules that they cannot change. Never add to `TEACHER_PROMPTS` a prompt that receives hidden data, such as `teacher/judge-correction`.
 - `src/*.ts`: the VS Code part. `copilot.ts` is here because it needs the VS Code API.
 - `src/test/*.test.ts`: free tests with a fake AI. `*.live.ts`: the paid ones.
 - `languages/`, `hidden-tests/`, `examples/`: described in `README.md`.

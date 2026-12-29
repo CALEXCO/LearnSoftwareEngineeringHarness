@@ -56,7 +56,7 @@ export async function createProject(
 
   const base = await refine<Base>('final project', notify, async (correction) => {
     const r = await ask({
-      system: prompt('create-project/project', values), schema: PROJECT_SCHEMA, timeout: TIMEOUT_MS, signal,
+      system: prompt('project-creator/project', values), schema: PROJECT_SCHEMA, timeout: TIMEOUT_MS, signal,
       message: compose({ ...profileParts(profile), learning_plan: describePlan(plan), ...commonParts, ...correction }),
     }) as {
       introduction: string; rules: { text: string; exercises: number[] }[]; public_interface: string; steps: string[];
@@ -82,7 +82,7 @@ export async function createProject(
 
   const change = await refine<Project['change']>('change to the final project', notify, async (correction) => {
     const r = await ask({
-      system: prompt('create-project/change', values), schema: CHANGE_SCHEMA, timeout: TIMEOUT_MS, signal,
+      system: prompt('project-creator/change', values), schema: CHANGE_SCHEMA, timeout: TIMEOUT_MS, signal,
       message: compose({
         project: statementOf(base), correct_solution: formatFiles(base.solution), hidden_tests: formatFiles(base.tests),
         wrong_versions: JSON.stringify(base.versions.map((v) => ({ mistake: v.error, edits: v.changes.map((c) => ({ path: c.filePath, find: c.find, replace: c.replace })) }))),

@@ -1,1 +1,0 @@
-if the logic and the test cases pass, one short question about how the student made the last change, or why they did it there, that can only be answered by understanding this code. Do not include the answer anywhere in the review. Otherwise null.

@@ -85,7 +85,7 @@ export async function createExercise(
     let previous: string | undefined;
     for (let attempt = 0; attempt <= MAX_CORRECTIONS; attempt++) {
       const r = await ask({
-        system: prompt('create-exercise/create', { language: name, wrong_solutions: WRONG_SOLUTIONS }), schema: EXERCISE_SCHEMA, timeout: TIMEOUT_MS, signal,
+        system: prompt('exercise-creator/create', { language: name, wrong_solutions: WRONG_SOLUTIONS }), schema: EXERCISE_SCHEMA, timeout: TIMEOUT_MS, signal,
         message: compose({
           ...base, ...(previous ? { previous_draft: previous, problems_to_fix: problems.map((p) => `- ${p}`).join('\n') } : {}),
         }),
@@ -163,7 +163,7 @@ export async function findGaps(
   ask: AskAI, language: string, statement: string, starter: Files, tests: Files, signal?: AbortSignal,
 ): Promise<string[]> {
   const r = await ask({
-    system: prompt('create-exercise/find-gaps', { language }), schema: GAPS_SCHEMA, signal,
+    system: prompt('gap-checker/find-gaps', { language }), schema: GAPS_SCHEMA, signal,
     message: compose({ statement, starter_files: formatFiles(starter), hidden_tests: formatFiles(tests) }),
   }) as { unstated: { check_name: string; problem: string }[] };
   return r.unstated.map((u) => `The check "${u.check_name}" needs something that the statement does not say: ${u.problem}`);

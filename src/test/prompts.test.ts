@@ -15,25 +15,52 @@ function customize(t: TestContext) {
   return custom;
 }
 
-test('the code uses every file in prompts/, and every placeholder has a value', () => {
+test('there is one file for each agent, the code uses every section, and every placeholder has a value', () => {
   const core = path.join(root, 'src', 'core');
   const code = fs.readdirSync(core).map((f) => fs.readFileSync(path.join(core, f), 'utf8')).join('\n');
-  const known = ['common', 'language', 'tests_file', 'max_questions', 'wrong_solutions', 'max_versions', 'context', 'question'];
-  const files = fs.readdirSync(path.join(root, 'prompts'), { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.md'));
-  assert.ok(files.length > 15);
+  const known = ['language', 'tests_file', 'max_questions', 'wrong_solutions', 'max_versions', 'context', 'question'];
+  const files = fs.readdirSync(path.join(root, 'prompts'), { withFileTypes: true }).filter((f) => f.name !== '.DS_Store');
+  assert.ok(files.length > 5);
   for (const file of files) {
-    const name = file.slice(0, -3).split(path.sep).join('/');
-    const used = name.endsWith('/common') || code.includes(`'${name}'`) || (name.startsWith('teacher/') && code.includes(`'${name.slice(8)}'`));
-    assert.ok(used, `${file} is not used`);
-    for (const [, placeholder] of fs.readFileSync(path.join(root, 'prompts', file), 'utf8').matchAll(/\{(\w+)\}/g)) {
-      assert.ok(known.includes(placeholder), `${file}: {${placeholder}}`);
+    assert.ok(file.isFile() && file.name.endsWith('.md'), `${file.name} is not the file of an agent`);
+    const agent = file.name.slice(0, -3);
+    const text = fs.readFileSync(path.join(root, 'prompts', file.name), 'utf8');
+    const tasks = [...text.matchAll(/^# ([a-z][a-z-]*)\r?$/gm)].map(([, task]) => task);
+    assert.ok(text.startsWith(`# ${tasks[0]}`), `${file.name} does not start with a section`);
+    assert.equal(new Set(tasks).size, tasks.length, `${file.name} repeats a section`);
+    assert.equal(tasks.includes('common'), text.includes('{common}'), `${file.name}: common`);
+    for (const task of tasks) {
+      const used = task === 'common' || code.includes(`'${agent}/${task}'`) || (agent === 'teacher' && code.includes(`'${task}'`));
+      assert.ok(used, `${agent}/${task} is not used`);
+      for (const [, placeholder] of prompt(`${agent}/${task}`).matchAll(/\{(\w+)\}/g)) {
+        assert.ok(known.includes(placeholder), `${agent}/${task}: {${placeholder}}`);
+      }
+    }
+  }
+});
+
+test('a task without instructions is an error', () => {
+  assert.throws(() => prompt('teacher/sing'), /prompts\/teacher\.md has no instructions for "sing"/);
+});
+
+test('the student can open only the three instructions of the teacher without hidden data, one at a time', (t) => {
+  const custom = customize(t);
+  const names = Object.keys(TEACHER_PROMPTS) as TeacherPrompt[];
+  assert.deepEqual([...names].sort(), ['judge-explanation', 'review-exercise', 'review-project']);
+  const all = [...names, 'judge-correction', 'review-spec', 'change-question', 'fixed-review', 'fixed-explanation'];
+  for (const name of names) {
+    const opened = fs.readFileSync(custom.open(name), 'utf8');
+    assert.equal(opened, `${prompt(`teacher/${name}`)}\n`);
+    assert.doesNotMatch(opened, /^# /m);
+    for (const other of all.filter((o) => o !== name)) {
+      assert.ok(!opened.includes(prompt(`teacher/${other}`).slice(0, 100)), `${name} shows ${other}`);
     }
   }
 });
 
 test('fills in the values and the common part, and leaves other braces alone', () => {
-  const text = prompt('create-direct/review', { language: 'Go {tests_file} $&', tests_file: 'x_test.go' });
-  assert.ok(text.includes(prompt('create-direct/common', { language: 'Go {tests_file} $&' })));
+  const text = prompt('direct-creator/review', { language: 'Go {tests_file} $&', tests_file: 'x_test.go' });
+  assert.ok(text.includes(prompt('direct-creator/common', { language: 'Go {tests_file} $&' })));
   assert.ok(text.includes('x_test.go') && !text.includes('{common}'));
 });
 

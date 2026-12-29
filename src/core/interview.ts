@@ -113,7 +113,7 @@ export async function nextStep(
 ): Promise<Step> {
   if (profile.turns.length >= MAX_QUESTIONS) { return { kind: 'ready' }; }
   const r = await ask({
-    system: prompt('interview/interview', { max_questions: MAX_QUESTIONS }), schema: STEP_SCHEMA, signal,
+    system: prompt('interviewer/interview', { max_questions: MAX_QUESTIONS }), schema: STEP_SCHEMA, signal,
     message: compose({
       available_languages: list(languages), ...profileParts(profile),
       questions_left: String(MAX_QUESTIONS - profile.turns.length),
@@ -133,7 +133,7 @@ export async function proposePlan(
   change?: { plan: Plan; request: string }, signal?: AbortSignal,
 ): Promise<Plan> {
   const r = await ask({
-    system: prompt('interview/plan'), schema: planSchema(languages.map((l) => l.id)), signal,
+    system: prompt('interviewer/plan'), schema: planSchema(languages.map((l) => l.id)), signal,
     message: compose({
       available_languages: list(languages), ...profileParts(profile),
       ...(change ? { previous_plan: describePlan(change.plan), requested_changes: change.request } : {}),

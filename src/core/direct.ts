@@ -157,7 +157,7 @@ export async function askClient(
   ask: AskAI, d: SpecifyExercise, conversation: Exchange[], question: string, signal?: AbortSignal,
 ): Promise<string> {
   const r = await ask({
-    system: prompt('direct/client'), schema: object({ answer: text }), signal,
+    system: prompt('client/answer'), schema: object({ answer: text }), signal,
     message: compose({
       your_request: d.request, what_exists: d.context, your_rules: d.rules.map((x) => `- ${x}`).join('\n'),
       conversation: showConversation(conversation), new_question: question,
@@ -173,7 +173,7 @@ export async function buildFromSpec(
   ask: AskAI, spec: string, starter: Files, language: string, signal?: AbortSignal,
 ): Promise<{ code: Files; assumptions: string[] }> {
   const r = await ask({
-    system: prompt('direct/build', { language }), signal, timeout: 300_000,
+    system: prompt('builder/build', { language }), signal, timeout: 300_000,
     schema: object({ files, assumptions: texts }),
     message: compose({ spec, existing_files: formatFiles(starter) }),
   }) as { files: FileList; assumptions: string[] };
@@ -214,7 +214,7 @@ export async function tryBuild(
   const cases = e.kind === 'ran' ? e.cases.map(({ name, passes }) => ({ name, passes })) : [];
   const works = e.kind === 'ran' && e.allPass;
   const r = await ask({
-    system: prompt('direct/review-spec'), schema: SPEC_REVIEW_SCHEMA, signal,
+    system: prompt('teacher/review-spec'), schema: SPEC_REVIEW_SCHEMA, signal,
     message: compose({
       client_request: d.request, what_exists: d.context,
       client_rules: d.rules.map((x, i) => `${i + 1}. ${x}`).join('\n'),
@@ -281,7 +281,7 @@ export async function judgeReview(
   const newFindings = findings.filter((h) => !isRight(h));
   const alreadyFound = findings.filter(isRight);
   const r = await ask({
-    system: prompt('direct/judge-correction', { language }), schema: CORRECTION_SCHEMA, signal,
+    system: prompt('teacher/judge-correction', { language }), schema: CORRECTION_SCHEMA, signal,
     message: compose({
       what_was_asked: d.request, changed_code: withLineNumbers(code),
       planted_mistakes: d.errors.map((e, i) => `${i + 1}. ${e.error} (${lines[i].map((l) => `${l.file}, lines ${l.from}-${l.to}`).join('; ')})`).join('\n'),

@@ -112,7 +112,11 @@ There is no grade, and the number of tests does not matter: only whether they fi
 
 It uses the AI that you choose, with your account: each review and each answer counts toward your usage or costs money. It has no tools to read your files, and never receives the hidden tests or the reference solution.
 
-The instructions for the AI are Markdown files in `prompts/`, one for each task. The code fills in the names in braces, such as `{language}`, and `{common}` is the `common.md` of the same folder. The `fixed-*.md` files in `prompts/teacher/` are the rules that a student cannot change: they are added only to customized instructions.
+The instructions for the AI are in `prompts/`, in one Markdown file for each agent: `interviewer.md`, `exercise-creator.md`, `gap-checker.md`, `project-creator.md`, `direct-creator.md`, `client.md`, `builder.md` and `teacher.md`.
+
+- Each task of the agent is a section that starts with a line such as `# review-exercise`. The AI receives only the section of its task, without that line. Do not write another line with only `# ` and a name in lowercase: it would start a new section.
+- The code fills in the names in braces, such as `{language}`. `{common}` is the `common` section of the same file.
+- The `fixed-*` sections of `teacher.md` are the rules that a student cannot change: they are added only to customized instructions.
 
 If you change the instructions, these scripts try them with the real Claude, and use your account. To try them with Codex, add `codex` at the end, for example `npm run try-direct -- python codex`:
 

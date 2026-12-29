@@ -35,7 +35,7 @@ async function createSpecify(
   const { name, base, languageFiles } = await prepareAssignment(assignment);
   return refine(`exercise "${assignment.exercise.title}"`, notify, async (correction) => {
     const r = await ask({
-      system: prompt('create-direct/specify', { language: name }), schema: SPECIFY_SCHEMA, timeout: TIMEOUT_MS, signal,
+      system: prompt('direct-creator/specify', { language: name }), schema: SPECIFY_SCHEMA, timeout: TIMEOUT_MS, signal,
       message: compose({ ...base, ...correction }),
     }) as {
       request: string; context: string; rules: string[]; starter_files: FileList; reference_solution: FileList; hidden_test_files: FileList;
@@ -110,7 +110,7 @@ async function createReview(
   const { file } = studentTests;
   return refine(`exercise "${assignment.exercise.title}"`, notify, async (correction) => {
     const r = await ask({
-      system: prompt('create-direct/review', { language: name, tests_file: file }),
+      system: prompt('direct-creator/review', { language: name, tests_file: file }),
       schema: REVIEW_EXERCISE_SCHEMA, timeout: TIMEOUT_MS, signal, message: compose({ ...base, ...correction }),
     }) as {
       request: string; ai_summary: string; original_files: FileList; changed_files: FileList; hidden_test_files: FileList; visible_tests: string;

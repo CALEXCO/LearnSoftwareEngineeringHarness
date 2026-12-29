@@ -1,9 +1,10 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-// The instructions for the AI are in prompts/<group>/<name>.md. They can contain:
+// The instructions for the AI are in prompts/<agent>.md, with a section for each task that starts with "# <task>".
+// Only the section of the task is sent. It can contain:
 // - {name}: a value that the code provides, for example {language}.
-// - {common}: the content of common.md in the same folder.
+// - {common}: the "common" section of the same file.
 
 const FOLDER = path.join(__dirname, '..', '..', 'prompts');
 
@@ -19,14 +20,23 @@ const REVIEW_QUESTION = 'if all tests pass, one short question about a decision 
 
 type Values = Record<string, string | number>;
 
-const read = (name: string) => fs.readFileSync(path.join(FOLDER, `${name}.md`), 'utf8').trim();
+/** The section of a task, without its heading. The name is <agent>/<task>. */
+function read(name: string): string {
+  const [agent, task] = name.split('/');
+  // The text before the first heading, and then the name and the text of each section
+  const parts = fs.readFileSync(path.join(FOLDER, `${agent}.md`), 'utf8').split(/^# ([a-z][a-z-]*)\r?$/m);
+  const i = parts.findIndex((part, n) => n % 2 === 1 && part === task);
+  const text = i < 0 ? '' : parts[i + 1].trim();
+  if (!text) { throw new Error(`prompts/${agent}.md has no instructions for "${task}".`); }
+  return text;
+}
 
 /** Only known names are replaced, and only once: other braces, and those inside a value, stay as they are. */
 const fill = (text: string, values: Values) =>
   text.replace(/\{(\w+)\}/g, (all, name: string) => (Object.hasOwn(values, name) ? String(values[name]) : all));
 
 export function prompt(name: string, values: Values = {}): string {
-  const text = read(name).replaceAll('{common}', () => read(`${path.posix.dirname(name)}/common`));
+  const text = read(name).replaceAll('{common}', () => read(`${name.split('/')[0]}/common`));
   return fill(text, values);
 }
 
