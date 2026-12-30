@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import { liveAI } from './liveAI';
 import { readExercise } from '../core/exercise';
 import { evaluate, readLanguage } from '../core/evaluator';
-import { Submission, judgeExplanation, readCode, reviewSolution, Review } from '../core/teacher';
+import { Submission, judgeExplanation, readSolution, reviewSolution, Review } from '../core/teacher';
 
 const root = path.join(__dirname, '..', '..');
 let spent = 0;
@@ -86,7 +86,7 @@ async function submit(language: Language, code: string) {
     const languageFolder = path.join(root, 'languages', language);
     const submission: Submission = {
       exercise, language: (await readLanguage(languageFolder)).name,
-      statement: await fs.readFile(path.join(original, 'README.md'), 'utf8'), code: await readCode(copy),
+      statement: await fs.readFile(path.join(original, 'README.md'), 'utf8'), code: (await readSolution(copy)).code,
     };
     const evaluation = await evaluate({ folder: copy, languageFolder, testsFolder: path.join(root, 'hidden-tests', exercise.id) });
     return { submission, evaluation };

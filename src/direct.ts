@@ -12,7 +12,7 @@ import {
 import { Exercise } from './core/exercise';
 import { writeFiles } from './core/files';
 import { DirectState, SpecifyState, ReviewState, directPage } from './core/directPage';
-import { judgeExplanation } from './core/teacher';
+import { judgeExplanation, judgeUnchanged } from './core/teacher';
 import { Progress } from './core/progress';
 import { Message, Panel } from './panel';
 
@@ -110,8 +110,12 @@ export class Direct implements vscode.Disposable {
         this.d.record(exercise.id, r.attempt.gaps.map((h) => h.problem));
       }
     } else if (m.action === 'reply' && state.attempt?.question) {
-      if (await this.readSpec() !== state.attempt.spec) { return 'Your spec has changed since the last build. Build again.'; }
-      await this.explain(state, state.attempt.question, m.answer ?? '');
+      const { spec, question: asked } = state.attempt;
+      await this.explain(state, asked, m.answer ?? '', async () => {
+        if (await this.readSpec() !== spec) {
+          throw new Error('Your spec has changed since the last build. Undo the changes, or build again.');
+        }
+      });
     }
     return undefined;
   }
@@ -142,11 +146,13 @@ export class Direct implements vscode.Disposable {
     return undefined;
   }
 
-  private async explain(state: DirectState, question: string, answer: string) {
+  /** check throws an error if what the student explains has changed. In a review, nothing can change. */
+  private async explain(state: DirectState, question: string, answer: string, check = async () => {}) {
     const { d, exercise, language } = this.opened!;
-    const verdict = await withNotice('The teacher is reading your answer', (signal) => judgeExplanation(
+    this.save({ ...state, answer, verdict: undefined }); // So that it is not lost if something fails
+    const verdict = await judgeUnchanged(check, () => withNotice('The teacher is reading your answer', (signal) => judgeExplanation(
       this.d.ai(), { exercise, language: language.name, ...forExplanation(d, state.kind === 'specify' ? state.attempt : undefined) },
-      question, answer, signal));
+      question, answer, signal)));
     this.save({ ...state, answer, verdict });
     if (verdict?.accepted) {
       await this.d.progress.set(exercise.id, 'completed');

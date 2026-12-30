@@ -1,8 +1,10 @@
+import { createHash } from 'node:crypto';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { AskAI } from './ai';
 import { Exercise } from './exercise';
 import { isPartOfSolution, Evaluation } from './evaluator';
+import { Files } from './files';
 import { compose, object, optional, text, texts } from './messages';
 import { report, testsReport } from './report';
 import { CHANGE_FILE, STATEMENT_FILE, Stage, ProjectEvaluation, logicOk, STARTER_README, testsOk } from './project';
@@ -72,28 +74,71 @@ const PROJECT_SCHEMA = object({ ...REVIEW_FIELDS, readme_problems: texts });
 
 const EXPLANATION_SCHEMA = object({ feedback: text, accepted: { type: 'boolean' } });
 
-/** Reads the text files of the solution, without the statement. */
-export async function readCode(folder: string): Promise<Code> {
-  const code: Code = {};
-  let total = 0;
+/** Relative path → SHA-256 of its bytes */
+export type Fingerprint = Record<string, string>;
+
+/** The student's folder, read once: what the teacher sees and what is compared later are the same. */
+export interface Solution {
+  /** The text files, without the statement */
+  code: Code;
+  /** README.md, PROJECT.md and CHANGE.md, if they exist */
+  statements: Files;
+  /** Every file that the tests receive, also the statement and the binary files */
+  fingerprint: Fingerprint;
+  /** Bytes, without the statement */
+  size: number;
+}
+
+export async function readSolution(folder: string): Promise<Solution> {
+  const solution: Solution = { code: {}, statements: {}, fingerprint: {}, size: 0 };
   const walk = async (relative: string) => {
     const entries = await fs.readdir(path.join(folder, relative), { withFileTypes: true });
     for (const e of entries.sort((a, b) => a.name.localeCompare(b.name))) {
       const filePath = path.join(relative, e.name);
-      if (!isPartOfSolution(e.name) || STATEMENT_FILES.has(filePath)) { continue; }
+      if (!isPartOfSolution(e.name)) { continue; }
+      // The tests would follow it, but the teacher would not see what it points to
+      if (e.isSymbolicLink()) { throw new Error(`"${filePath}" is a link. Replace it with the file to evaluate your solution.`); }
       if (e.isDirectory()) { await walk(filePath); continue; }
       if (!e.isFile()) { continue; }
-      total += (await fs.stat(path.join(folder, filePath))).size;
-      if (total > MAX_CODE_SIZE) { throw new Error('The solution is too big for the teacher to review.'); }
-      const content = await fs.readFile(path.join(folder, filePath), 'utf8');
-      if (!content.includes('\0')) { code[filePath] = content; }
+      const bytes = await fs.readFile(path.join(folder, filePath));
+      solution.fingerprint[filePath] = createHash('sha256').update(bytes).digest('hex');
+      if (STATEMENT_FILES.has(filePath)) { solution.statements[filePath] = bytes.toString('utf8'); continue; }
+      solution.size += bytes.length;
+      if (!bytes.includes(0)) { solution.code[filePath] = bytes.toString('utf8'); }
     }
   };
   await walk('');
-  return code;
+  return solution;
 }
 
-export const sameCode = (a: Code, b: Code) => JSON.stringify(a) === JSON.stringify(b);
+export function checkSize({ size }: Solution) {
+  if (size > MAX_CODE_SIZE) { throw new Error('The solution is too big for the teacher to review.'); }
+}
+
+/** The files that were changed, added or deleted. */
+export const changedFiles = (before: Fingerprint, now: Fingerprint) =>
+  [...new Set([...Object.keys(before), ...Object.keys(now)])].filter((f) => before[f] !== now[f]).sort();
+
+/** Throws an error, for the student, if the folder is not the one that was reviewed. */
+export async function checkUnchanged(folder: string, reviewed: Fingerprint) {
+  const changed = changedFiles(reviewed, (await readSolution(folder)).fingerprint);
+  if (changed.length > 0) {
+    throw new Error(`These files have changed since the review: ${changed.join(', ')}. Undo the changes, or ask the teacher again.`);
+  }
+}
+
+/**
+ * Judges an explanation, which is valid only for the reviewed files. check throws an error if they changed:
+ * before judging, to spend nothing, and again before accepting, because they may change meanwhile.
+ */
+export async function judgeUnchanged(
+  check: () => Promise<void>, judge: () => Promise<Verdict | undefined>,
+): Promise<Verdict | undefined> {
+  await check();
+  const verdict = await judge();
+  if (verdict?.accepted) { await check(); }
+  return verdict;
+}
 
 interface TeacherAnswer {
   strengths: string[]; suggestions: string[]; question: string | null;

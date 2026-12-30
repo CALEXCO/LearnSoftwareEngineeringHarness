@@ -62,6 +62,8 @@ There are no grades.
 
 It uses the AI that you choose, with your account: each review and each answer counts toward your usage or costs money. It has no tools to read your files, and never receives the hidden tests or the reference solution.
 
+The green is only for the files that the teacher reviewed. If you change, add or delete any file after the review, also the README, undo the change or ask the teacher again.
+
 ### How exercises are checked
 
 You only receive an exercise if:

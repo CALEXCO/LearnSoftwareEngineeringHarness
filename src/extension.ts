@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { readFile, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { Learn } from './learn';
@@ -15,7 +15,7 @@ import { Exercise, readExercise } from './core/exercise';
 import { evaluate as evaluateSolution, readLanguage } from './core/evaluator';
 import { report, testsReport, projectReport } from './core/report';
 import { PageState, teacherPage } from './core/page';
-import { Submission, judgeExplanation, readCode, sameCode, reviewSolution, reviewProject } from './core/teacher';
+import { Fingerprint, Submission, checkSize, checkUnchanged, judgeExplanation, judgeUnchanged, readSolution, reviewSolution, reviewProject } from './core/teacher';
 import { Status, Progress } from './core/progress';
 import { CHANGE_FILE, STATEMENT_FILE, changeStatement, evaluateProject, PROJECT_DATA_FILE, readProject, logicOk, testsOk } from './core/project';
 import { Panel } from './panel';
@@ -112,12 +112,18 @@ export async function activate(context: vscode.ExtensionContext) {
     }
     if (await progress.start(exercise.id)) { onChange(exercise.id); }
 
+    // Read once and before the tests run: the green is only for these files
+    const solution = await readSolution(folder.fsPath);
+    checkSize(solution);
+    const { code, statements, fingerprint } = solution;
     // In the project, the student writes README.md
+    const statementFile = exercise.project ? STATEMENT_FILE : 'README.md';
+    if (statements[statementFile] === undefined) { throw new Error(`${statementFile} is missing.`); }
     const submission: Submission = {
       exercise,
       language: (await readLanguage(language)).name,
-      statement: await readFile(path.join(folder.fsPath, exercise.project ? STATEMENT_FILE : 'README.md'), 'utf8'),
-      code: await readCode(folder.fsPath),
+      statement: statements[statementFile],
+      code,
     };
     if (exercise.project) {
       if (!existsSync(path.join(tests, PROJECT_DATA_FILE))) { throw new Error('The data of this project is missing.'); }
@@ -129,7 +135,10 @@ export async function activate(context: vscode.ExtensionContext) {
       if (!evaluation) { return undefined; }
       results.replace(projectReport(exercise.title, evaluation));
       results.show(true);
-      return { kind: 'project' as const, folder: folder.fsPath, submission, evaluation, project, stage };
+      return {
+        kind: 'project' as const, folder: folder.fsPath, submission, fingerprint, evaluation, project, stage,
+        readme: statements['README.md'] ?? '',
+      };
     }
     const evaluation = await withNotice(`Evaluating "${exercise.title}"`, (signal) => evaluateSolution({
       folder: folder.fsPath, languageFolder: language, testsFolder: tests, signal,
@@ -137,7 +146,7 @@ export async function activate(context: vscode.ExtensionContext) {
     if (!evaluation) { return undefined; }
     results.replace(report(exercise.title, evaluation));
     results.show(true);
-    return { kind: 'exercise' as const, folder: folder.fsPath, submission, evaluation };
+    return { kind: 'exercise' as const, folder: folder.fsPath, submission, fingerprint, evaluation };
   }
 
   const ai = askAI;
@@ -151,16 +160,15 @@ export async function activate(context: vscode.ExtensionContext) {
   const direct = new Direct({ store, progress, log, ai, onChange, record });
 
   /** What the teacher's panel shows */
-  let session: { folder: string; submission: Submission; page: PageState } | undefined;
+  let session: { folder: string; submission: Submission; fingerprint: Fingerprint; page: PageState } | undefined;
 
   async function ask(uri?: vscode.Uri) {
     const r = await evaluateFile(uri);
     if (!r) { return; }
     const { id, title } = r.submission.exercise;
     const { review: previous } = store.exercise(id);
-    const readme = r.kind === 'project' ? await readFile(path.join(r.folder, 'README.md'), 'utf8').catch(() => '') : '';
     const review = await withNotice(`The teacher is reading your ${r.kind === 'project' ? 'project' : 'solution'}`, (signal) => (r.kind === 'project'
-      ? reviewProject(ai(), { ...r.submission, readme }, r.evaluation, r.stage, previous, signal)
+      ? reviewProject(ai(), { ...r.submission, readme: r.readme }, r.evaluation, r.stage, previous, signal)
       : reviewSolution(ai(), r.submission, r.evaluation, previous, signal)));
     if (!review) { return; }
     store.updateExercise(id, { review });
@@ -191,12 +199,10 @@ export async function activate(context: vscode.ExtensionContext) {
     const current = session;
     current.page = { ...current.page, answer, verdict: undefined };
     try {
-      // The explanation is valid for the reviewed code, not for any other
-      if (!sameCode(await readCode(current.folder), current.submission.code)) {
-        throw new Error('Your code has changed since the review. Ask the teacher again.');
-      }
-      const verdict = await withNotice('The teacher is reading your answer', (signal) =>
-        judgeExplanation(ai(), current.submission, current.page.review.question!, answer, signal));
+      const verdict = await judgeUnchanged(
+        () => checkUnchanged(current.folder, current.fingerprint),
+        () => withNotice('The teacher is reading your answer', (signal) =>
+          judgeExplanation(ai(), current.submission, current.page.review.question!, answer, signal)));
       if (verdict?.accepted) {
         await progress.set(current.submission.exercise.id, 'completed');
         onChange(current.submission.exercise.id);
