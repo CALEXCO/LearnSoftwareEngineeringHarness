@@ -260,6 +260,28 @@ suite('c: correct solution, memory errors and crashes', async () => {
   assert.ok((await evaluateCode(id, c(C_GOOD), { ...TRIM_H, 'main.c': own, 'tests.c': own })).kind === 'ran');
 }, 'c');
 
+// A sandbox can stop AddressSanitizer from finding the lines on a Mac. Without PATH it cannot find them either
+if (process.platform === 'darwin') {
+  suite('c: finds the line of a memory error when AddressSanitizer cannot', async () => {
+    await withFiles({}, async (languageFolder) => {
+      await fs.cp(path.join(LANGUAGES, 'c'), languageFolder, { recursive: true });
+      const description = path.join(languageFolder, 'language.json');
+      const language = JSON.parse(await fs.readFile(description, 'utf8'));
+      await fs.writeFile(description, JSON.stringify({ ...language, run: ['env', 'PATH=/nonexistent', ...language.run] }));
+      const run = async (body: string) => {
+        const r = await withFiles({ 'trim.c': c(body), ...TRIM_H }, (folder) => evaluate({ ...request('c-01-memory', folder), languageFolder }));
+        assert.ok(r.kind === 'ran' && !r.interrupted, JSON.stringify(r));
+        return r.cases;
+      };
+      const short = await run(C_GOOD.replace('n + 1', 'n'));
+      assert.match(short[0].detail.join(), /heap-buffer-overflow trim\.c:\d+ in trim$/);
+      assert.ok(short.slice(1).some((x) => x.passes), 'a crash must not stop the other cases');
+      const twice = await run('  char *r = malloc(strlen(text) + 1);\n  free(r);\n  free(r);\n  return NULL;');
+      assert.match(twice[0].detail.join(), /double-free trim\.c:\d+ in trim$/);
+    });
+  }, 'c');
+}
+
 const js = (body: string) => `export function once(fn) {\n${body}\n}\n`;
 
 suite('javascript: correct solution, typical mistakes and syntax', async () => {
