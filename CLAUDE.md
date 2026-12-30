@@ -44,3 +44,13 @@ F5 (fn+F5 on a Mac) opens a window with the extension and the sample courses. Th
 - Never overwrite the student's work.
 - A new AI goes in `PROVIDERS` (`ai.ts`), `chooseAI.ts` and the settings in `package.json`. If it does not guarantee the format, use `withFormat`.
 - Update `README.md` when something visible changes.
+
+## Branches and releases
+
+- `main` is protected: never commit to it or push to it directly. Every change goes through a pull request, and CI must pass.
+- Before the first edit, start a short branch from the updated `main`. Name it after the change (`fix-panel`, `add-ruby`), not after a version. If there is uncommitted work that is not yours, ask before you switch branches.
+- One change per branch. Commit only the files of that change, and do not reuse a branch that is already merged.
+- Merging does not publish anything. Only pushing a `v<version>` tag does: follow "Publish a version" in `README.md`, and wait for CI to pass on `main` before you tag.
+- Use a patch version (`0.1.1`) for fixes only, and a minor version (`0.2.0`) for new features or breaking changes.
+- Never move, delete or reuse a published tag. To correct a release, publish a higher version.
+- Ask the owner before you merge a pull request, push a tag or change a release.
