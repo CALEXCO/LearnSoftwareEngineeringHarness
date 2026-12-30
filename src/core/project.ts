@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { writeExercise } from './exercise';
 import { Course } from './course';
 import { exercisesOf } from './interview';
-import { evaluate, Evaluation, readLanguage, runStudentTests } from './evaluator';
+import { evaluate, Evaluation, readLanguage, runStudentTests, STUDENT_TESTS_TIMEOUT_MS, TestRun } from './evaluator';
 import { writeFiles, Files } from './files';
 
 // The final project. The student writes the logic, their own tests and a README.
@@ -46,12 +46,23 @@ export interface Project {
 
 export type Stage = 'initial' | 'change';
 
+/** Why a run against a wrong program proves nothing about the tests */
+export type Inconclusive = 'do-not-compile' | 'too-slow' | 'could-not-run';
+
 export type StudentTestsResult =
   | { kind: 'missing'; file: string }
   /** They use something that only exists in the student's code, or have a mistake */
   | { kind: 'do-not-compile'; output: string[] }
   | { kind: 'reject-correct'; output: string[] }
-  | { kind: 'ran'; caught: string[]; missed: string[]; /** They also pass with the student's code */ passOnTheirs: boolean };
+  | { kind: 'do-not-finish' }
+  | {
+    kind: 'ran'; caught: string[]; missed: string[];
+    /** Only how many: which mistakes they were must not reach the student or the teacher */
+    inconclusive: Partial<Record<Inconclusive, number>>;
+    /** With the student's code */
+    onTheirs: Attempt;
+  };
+type Attempt = TestRun['result'] | 'could-not-run';
 
 export interface ProjectEvaluation {
   logic: Evaluation;
@@ -74,7 +85,7 @@ export const STARTER_README = `# My project
 
 export const logicOk = ({ logic }: ProjectEvaluation) => logic.kind === 'ran' && logic.allPass;
 export const testsOk = ({ tests }: ProjectEvaluation) =>
-  tests.kind === 'ran' && tests.missed.length === 0 && tests.passOnTheirs;
+  tests.kind === 'ran' && tests.missed.length === 0 && Object.keys(tests.inconclusive).length === 0 && tests.onTheirs === 'pass';
 
 /** Applies some changes. Throws an error, in English, if any does not fit in exactly one place. */
 export function applyChanges(files: Files, changes: Change[]): Files {
@@ -140,6 +151,39 @@ export async function withWorkshop<T>(
   }
 }
 
+/** Runs the tests once. A problem on the computer is one more result, but canceling is not. */
+async function attempt(runTests: () => Promise<TestRun>, signal?: AbortSignal): Promise<Attempt> {
+  try {
+    return (await runTests()).result;
+  } catch (error) {
+    if (signal?.aborted) { throw error; }
+    return 'could-not-run';
+  }
+}
+
+/** Decides what the student's tests prove about each wrong program. "correctMs" is how long they ran with the correct one. */
+export async function judgeWrongPrograms<T>(
+  programs: T[], runTests: (program: T) => Promise<TestRun>, correctMs: number, signal?: AbortSignal,
+): Promise<('caught' | 'missed' | Inconclusive)[]> {
+  const tooSlow = correctMs > STUDENT_TESTS_TIMEOUT_MS / 2;
+  const first = await inBatches(programs, (p) => attempt(() => runTests(p), signal));
+  const verdicts: ('caught' | 'missed' | Inconclusive)[] = [];
+  for (const [i, before] of first.entries()) {
+    let now = before;
+    if (before === 'could-not-run' || (before === 'did-not-finish' && !tooSlow)) {
+      // The first time it shared the computer with the others: now it runs alone
+      now = await attempt(() => runTests(programs[i]), signal);
+    }
+    if (now === 'did-not-finish') {
+      // Only a mistake with an infinite loop stops fast tests twice
+      verdicts.push(tooSlow ? 'too-slow' : before === 'did-not-finish' ? 'caught' : 'could-not-run');
+    } else {
+      verdicts.push(now === 'pass' ? 'missed' : now === 'fail' ? 'caught' : now);
+    }
+  }
+  return verdicts;
+}
+
 /** Evaluates the student's logic and tests. The teacher looks at the README. */
 export async function evaluateProject({ folder, languageFolder, project, stage, signal }: {
   folder: string; languageFolder: string; project: Project; stage: Stage; signal?: AbortSignal;
@@ -159,16 +203,18 @@ export async function evaluateProject({ folder, languageFolder, project, stage, 
       const output = withoutSolution(good.output, correct.solution);
       if (good.result === 'do-not-compile') { return { kind: 'do-not-compile', output }; }
       if (good.result === 'fail') { return { kind: 'reject-correct', output }; }
-      const [onTheirs, ...wrongOnes] = await inBatches<Files | string, string>(
-        [folder, ...versionsOf(project, stage).map((v) => v.files)],
-        async (code) => (await withStudentTests(code, tests)).result,
-      );
-      const errors = versionsOf(project, stage).map((v) => v.error);
-      return {
-        kind: 'ran', passOnTheirs: onTheirs === 'pass',
-        caught: errors.filter((_, i) => wrongOnes[i] !== 'pass'),
-        missed: errors.filter((_, i) => wrongOnes[i] === 'pass'),
-      };
+      if (good.result === 'did-not-finish') { return { kind: 'do-not-finish' }; }
+      const versions = versionsOf(project, stage);
+      const [onTheirs, verdicts] = await Promise.all([
+        attempt(() => withStudentTests(folder, tests), signal),
+        judgeWrongPrograms(versions, (v) => withStudentTests(v.files, tests), good.milliseconds, signal),
+      ]);
+      const inconclusive: Partial<Record<Inconclusive, number>> = {};
+      for (const v of verdicts) {
+        if (v !== 'caught' && v !== 'missed') { inconclusive[v] = (inconclusive[v] ?? 0) + 1; }
+      }
+      const errorsThatAre = (verdict: string) => versions.filter((_, i) => verdicts[i] === verdict).map((v) => v.error);
+      return { kind: 'ran', onTheirs, caught: errorsThatAre('caught'), missed: errorsThatAre('missed'), inconclusive };
     };
     const [logic, tests] = await Promise.all([withHiddenTests(folder, correct.tests), evaluateTests()]);
     return { logic, tests };

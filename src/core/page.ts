@@ -146,9 +146,10 @@ ${section('Explain your solution', form)}`, nonce);
 }
 
 function parts({ parts: p, tests, change }: NonNullable<PageState['project']>): string {
-  const mark = (ok: boolean) => (ok ? '<span class="mark good" title="Done">✓</span>' : '<span class="mark warning" title="Not yet">✗</span>');
-  const row = (ok: boolean, t: string) => `<div class="row">${mark(ok)}<p>${richText(t)}</p></div>`;
+  // Without a value, it could not be checked
+  const mark = (ok?: boolean) => (ok === undefined ? '<span class="mark warning" title="Not checked">?</span>' : ok ? '<span class="mark good" title="Done">✓</span>' : '<span class="mark warning" title="Not yet">✗</span>');
+  const row = (ok: boolean | undefined, t: string) => `<div class="row">${mark(ok)}<p>${richText(t)}</p></div>`;
   return `${p.map((x) => row(x.ok, x.name)).join('')}
 ${change ? section('One last change', `<p>${richText(change)}</p><p class="muted">Change the code, your tests and the README. Try to do it without AI, then ask the teacher again.</p>`) : ''}
-${section('Your test cases', tests.map((t) => (/^[✓✗] /.test(t) ? row(t.startsWith('✓'), t.slice(2)) : `<pre>${escapeHtml(t.trim())}</pre>`)).join(''))}`;
+${section('Your test cases', tests.map((t) => (/^[✓✗?] /.test(t) ? row(t.startsWith('?') ? undefined : t.startsWith('✓'), t.slice(2)) : `<pre>${escapeHtml(t.trim())}</pre>`)).join(''))}`;
 }
