@@ -7,13 +7,14 @@ import { createProject } from '../core/projectCreator';
 import { Course, saveFinalProject, projectReady } from '../core/course';
 import { readExercise } from '../core/exercise';
 import { Plan } from '../core/interview';
-import { isInstalled, readLanguage, runStudentTests } from '../core/evaluator';
+import { isInstalled, readLanguage, runStudentTests, STUDENT_TESTS_TIMEOUT_MS, TestRun } from '../core/evaluator';
+import { run } from '../core/process';
 import { writeFiles, Files } from '../core/files';
-import { projectReport } from '../core/report';
+import { projectReport, testsReport } from '../core/report';
 import { teacherPage } from '../core/page';
 import { coursePage } from '../core/coursePage';
 import { readSolution, reviewProject } from '../core/teacher';
-import { applyChanges, Stage, evaluateProject, readProject, logicOk, inBatches, STARTER_README, testsOk } from '../core/project';
+import { applyChanges, Stage, evaluateProject, readProject, logicOk, inBatches, judgeWrongPrograms, Project, STARTER_README, StudentTestsResult, testsOk } from '../core/project';
 
 const LANGUAGES = path.join(__dirname, '..', '..', 'languages');
 const PYTHON = path.join(LANGUAGES, 'python');
@@ -63,6 +64,72 @@ for (const [language, s] of Object.entries(sums)) {
     assert.deepEqual([ok.result, bad.result, broken.result], ['pass', 'fail', 'do-not-compile'], JSON.stringify([ok, bad, broken]));
   });
 }
+
+test('tells tests that fail from tests that do not finish', async () => {
+  const killed = await run(['python3', '-c', 'import os; os.kill(os.getpid(), 9)'], { cwd: root, env: process.env, timeout: 10_000 });
+  assert.deepEqual([killed.signal, killed.cutoff], ['SIGKILL', undefined]);
+
+  const runTests = async (body: string) => (await runStudentTests({
+    languageFolder: PYTHON, folder: await folderWith({ 'test_project.py': `import os\n${body}\n` }),
+  }));
+  const runs = await Promise.all([
+    'while True: pass', 'while True: print("x" * 1000)', 'os.kill(os.getpid(), 9)', 'os.abort()', 'raise ValueError()',
+  ].map(runTests));
+  assert.deepEqual(runs.map((r) => r.result), ['did-not-finish', 'did-not-finish', 'did-not-finish', 'fail', 'fail']);
+  assert.ok(runs[0].milliseconds >= STUDENT_TESTS_TIMEOUT_MS - 100 && runs[4].milliseconds < STUDENT_TESTS_TIMEOUT_MS);
+});
+
+test('judges what the tests prove about each wrong program', async () => {
+  type Step = TestRun['result'] | 'error';
+  const FAST = 100;
+  const SLOW = STUDENT_TESTS_TIMEOUT_MS / 2 + 1;
+  // What each try gives, the time with the correct program, the verdict and how many tries there are
+  const cases: [Step[], number, string, number][] = [
+    [['pass'], FAST, 'missed', 1],
+    [['fail'], FAST, 'caught', 1],
+    [['do-not-compile'], FAST, 'do-not-compile', 1],
+    [['did-not-finish', 'did-not-finish'], FAST, 'caught', 2],
+    [['did-not-finish', 'pass'], FAST, 'missed', 2],
+    [['did-not-finish', 'fail'], FAST, 'caught', 2],
+    [['did-not-finish', 'error'], FAST, 'could-not-run', 2],
+    [['did-not-finish'], SLOW, 'too-slow', 1],
+    [['fail'], SLOW, 'caught', 1],
+    [['error', 'error'], FAST, 'could-not-run', 2],
+    [['error', 'pass'], FAST, 'missed', 2],
+    [['error', 'did-not-finish'], FAST, 'could-not-run', 2],
+    [['error', 'did-not-finish'], SLOW, 'too-slow', 2],
+  ];
+  for (const [steps, correctMs, verdict, tries] of cases) {
+    let n = 0;
+    const verdicts = await judgeWrongPrograms(['x'], async () => {
+      const result = steps[n++];
+      if (result === 'error') { throw new Error('Compiling took too long'); }
+      return { result, output: [], milliseconds: 1 };
+    }, correctMs);
+    assert.deepEqual([verdicts, n], [[verdict], tries], steps.join());
+  }
+});
+
+test('runs the second tries one at a time and after the others, and stops when it is canceled', async () => {
+  const log: string[] = [];
+  let running = 0;
+  const verdicts = await judgeWrongPrograms(['a', 'b', 'c'], async (p) => {
+    const second = log.includes(p);
+    log.push(p);
+    running++;
+    if (second) { assert.equal(running, 1); }
+    await new Promise((resolve) => { setTimeout(resolve, 5); });
+    running--;
+    return { result: p === 'c' ? 'pass' : 'did-not-finish', output: [], milliseconds: 1 };
+  }, 1);
+  assert.deepEqual([verdicts, log], [['caught', 'caught', 'missed'], ['a', 'b', 'c', 'a', 'b']]);
+
+  const cancel = new AbortController();
+  await assert.rejects(judgeWrongPrograms(['a'], async () => {
+    cancel.abort();
+    throw new Error('Canceled');
+  }, 1, cancel.signal), /Canceled/);
+});
 
 test('java: the test helper fails when it should', async () => {
   const runTests = async (body: string) => (await runStudentTests({
@@ -217,6 +284,7 @@ test('sends projects with problems back to the AI', async () => {
     [withPatch({ wrong_versions: projectAnswer().wrong_versions.map((v) => ({ ...v, edits: [{ path: 'tasks.py', find: 'return list(self.titles)', replace: 'return self.titles[:]' }] })) }), /do not catch this wrong version/],
     [withPatch({ starter_tests: EXAMPLE.replace('[])', '[1])') }), /starter_tests must compile and pass/],
     [withPatch({ starter_tests: GOOD_TESTS }), /already catches most/],
+    [withPatch({ wrong_versions: projectAnswer().wrong_versions.map((v) => ({ ...v, edits: [{ path: 'tasks.py', find: 'if not title:', replace: 'if ((:' }] })) }), /starter_tests do not compile with this wrong version/],
     [withPatch({ starter_files: f(SOLUTION) }), /already pass all/],
     [withPatch({ hidden_test_files: f(hidden(), '../hidden.py') }), /not allowed/],
   ];
@@ -240,6 +308,20 @@ test('sends changes with problems back to the AI', async () => {
     await createProject(ai.ask, assignment);
     assert.ok(ai.messages.some((m) => problem.test(m)), String(problem));
   }));
+});
+
+test('sends back a change that breaks a wrong version for the example tests', async () => {
+  // The line that ends with a backslash is right until the change adds another one after it
+  const [first, ...others] = projectAnswer().wrong_versions;
+  const project = { ...projectAnswer(), wrong_versions: [
+    { ...first, edits: [{ ...first.edits[0], replace: `${first.edits[0].replace} \\` }] }, ...others,
+  ] };
+  const change = { ...changeAnswer(), solution_edits: [
+    ...changeAnswer().solution_edits, { path: 'tasks.py', find: 'append(title)\n', replace: 'append(title)\n        pass\n' },
+  ] };
+  const ai = fakeAI({ project: [project], change: [change] });
+  await createProject(ai.ask, assignment);
+  assert.ok(ai.messages.some((m) => /starter_tests do not compile with this wrong version[^]*new tasks go first/.test(m)));
 });
 
 test('gives up if it cannot get a reliable project', async () => {
@@ -276,6 +358,72 @@ test('evaluates the student\'s logic and tests, also after the change', async ()
   assert.match(projectReport('', badCode), /fail with your own code/);
   assert.deepEqual(oldTests.tests.kind === 'ran' && oldTests.tests.missed, ['the new rule is missing']);
   assert.ok(logicOk(newTests) && testsOk(newTests), projectReport('', newTests));
+});
+
+test('catches infinite loops, and does not count or reveal what it could not check', async () => {
+  const project = await createProject(fakeAI().ask, assignment);
+  const withMistake = (error: string, find: string, replace: string): Project => ({
+    ...project, versions: [...project.versions.slice(1), { error, rule: 1, changes: [{ filePath: 'tasks.py', find, replace }] }],
+  });
+  const evaluate = async (p: Project, code = SOLUTION, tests = GOOD_TESTS) => evaluateProject({
+    folder: await folderWith({ 'tasks.py': code, 'test_project.py': tests }), languageFolder: PYTHON, project: p, stage: 'initial',
+  });
+  const [loop, broken, ownBroken, ownLoop, endless] = await Promise.all([
+    evaluate(withMistake('it never ends', 'self.titles.append(title)', 'while True: print("x" * 1000)')),
+    evaluate(withMistake('SECRET', 'self.titles.append(title)', 'SECRET_CODE((')),
+    evaluate(project, 'def ((\n'),
+    evaluate(project, SOLUTION.replace('self.titles.append(title)', 'while True: print("x" * 1000)')),
+    evaluate(project, SOLUTION, `${GOOD_TESTS}\n    def test_x(self):\n        while True: print("x" * 1000)\n`),
+  ]);
+  assert.ok(testsOk(loop), projectReport('', loop));
+  assert.match(projectReport('', loop), /✓ They catch: it never ends/);
+
+  assert.deepEqual(broken.tests, {
+    kind: 'ran', onTheirs: 'pass', missed: [], inconclusive: { 'do-not-compile': 1 },
+    caught: ['empty titles are allowed', 'repeated titles are allowed'],
+  });
+  assert.ok(logicOk(broken) && !testsOk(broken));
+  const messages: string[] = [];
+  await reviewProject(async ({ message }) => {
+    messages.push(message);
+    return { strengths: [], problems: [], suggestions: [], example: null, readme_problems: [], question: null };
+  }, {
+    exercise: { id: 'x', title: 'X', language: 'python', mode: 'you-code', minutes: 1, goals: ['a'], criteria: ['b'] },
+    language: 'Python', statement: 'e', code: { 'tasks.py': SOLUTION }, readme: 'Good',
+  }, broken, 'initial');
+  for (const text of [projectReport('', broken), messages[0]]) {
+    assert.match(text, /\? They do not compile with 1 wrong program/);
+    assert.doesNotMatch(text, /SECRET/);
+  }
+
+  assert.match(projectReport('', ownBroken), /✗ They do not compile with your own code/);
+  assert.match(projectReport('', ownLoop), /✗ They do not finish with your own code/);
+  assert.equal(endless.tests.kind, 'do-not-finish');
+  assert.match(projectReport('', endless), /do not finish with a correct program/);
+  assert.doesNotMatch(projectReport('', endless), /reject a correct program/);
+});
+
+test('says why the tests could not be checked, and does not accept them', () => {
+  const ran = { kind: 'ran' as const, caught: ['a'], missed: [], inconclusive: {}, onTheirs: 'pass' as const };
+  const cases: [StudentTestsResult, string][] = [
+    [{ ...ran, inconclusive: { 'do-not-compile': 1 } }, '? They do not compile with 1 wrong program, so it was not checked. Use only what is listed in "What must exist".'],
+    [{ ...ran, inconclusive: { 'do-not-compile': 2 } }, '? They do not compile with 2 wrong programs, so they were not checked. Use only what is listed in "What must exist".'],
+    [{ ...ran, inconclusive: { 'too-slow': 1 } }, '? They are too slow to check 1 wrong program. Make them faster.'],
+    [{ ...ran, inconclusive: { 'too-slow': 2 } }, '? They are too slow to check 2 wrong programs. Make them faster.'],
+    [{ ...ran, inconclusive: { 'could-not-run': 1 } }, '? 1 wrong program could not be checked because of a problem on this computer. Evaluate again.'],
+    [{ ...ran, inconclusive: { 'could-not-run': 2 } }, '? 2 wrong programs could not be checked because of a problem on this computer. Evaluate again.'],
+    [{ ...ran, onTheirs: 'fail' }, '✗ They fail with your own code'],
+    [{ ...ran, onTheirs: 'do-not-compile' }, '✗ They do not compile with your own code'],
+    [{ ...ran, onTheirs: 'did-not-finish' }, '✗ They do not finish with your own code'],
+    [{ ...ran, onTheirs: 'could-not-run' }, '? They could not run with your own code because of a problem on this computer. Evaluate again.'],
+    [{ kind: 'do-not-finish' }, '✗ They do not finish with a correct program. Look for a loop that never ends, or a very slow test.'],
+  ];
+  const logic = { kind: 'ran' as const, cases: [], allPass: true, interrupted: false, stderr: [] };
+  assert.ok(testsOk({ logic, tests: ran }));
+  for (const [tests, line] of cases) {
+    assert.equal(testsReport(tests).at(-1), line);
+    assert.ok(!testsOk({ logic, tests }), line);
+  }
 });
 
 test('does not show lines of the correct solution', async () => {
@@ -334,10 +482,11 @@ test('the pages show the project', () => {
   assert.match(course('completed'), /data-action="open-project"/);
   const html = teacherPage({
     title: 'P', completed: false, review: { strengths: [], problems: [], suggestions: [], readme: ['Say <how>'] },
-    project: { parts: [{ name: 'README', ok: false }], tests: ['✓ They accept a correct program', '✗ They miss: a <b>', '    line'], change: 'New `rule`' },
+    project: { parts: [{ name: 'README', ok: false }], tests: ['✓ They accept a correct program', '✗ They miss: a <b>', '? Not <i>', '    line'], change: 'New `rule`' },
   }, 'n');
   assert.match(html, /One last change/);
   assert.match(html, /a &lt;b&gt;/);
+  assert.match(html, /title="Not checked">\?<\/span><p>Not &lt;i&gt;/);
   assert.match(html, /Say &lt;how&gt;/);
 });
 

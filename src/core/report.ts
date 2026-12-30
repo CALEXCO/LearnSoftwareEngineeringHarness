@@ -1,5 +1,5 @@
 import { Evaluation } from './evaluator';
-import { ProjectEvaluation, logicOk, StudentTestsResult, testsOk } from './project';
+import { Inconclusive, ProjectEvaluation, logicOk, StudentTestsResult, testsOk } from './project';
 
 const WHEN_PASSING = 'All tests pass. Now ask the teacher: the exercise turns green when you can explain your solution.';
 
@@ -36,6 +36,23 @@ export function report(title: string, evaluation: Evaluation, whenPassing = WHEN
   return text.join('\n');
 }
 
+const wrongPrograms = (n: number) => `${n} wrong ${n === 1 ? 'program' : 'programs'}`;
+
+/** They say what to do, but nothing about the mistake. */
+const INCONCLUSIVE: Record<Inconclusive, (n: number) => string> = {
+  'do-not-compile': (n) => `? They do not compile with ${wrongPrograms(n)}, so ${n === 1 ? 'it was' : 'they were'} not checked. Use only what is listed in "What must exist".`,
+  'too-slow': (n) => `? They are too slow to check ${wrongPrograms(n)}. Make them faster.`,
+  'could-not-run': (n) => `? ${wrongPrograms(n)} could not be checked because of a problem on this computer. Evaluate again.`,
+};
+
+const ON_THEIRS: Record<Extract<StudentTestsResult, { kind: 'ran' }>['onTheirs'], string[]> = {
+  pass: [],
+  fail: ['✗ They fail with your own code'],
+  'do-not-compile': ['✗ They do not compile with your own code'],
+  'did-not-finish': ['✗ They do not finish with your own code'],
+  'could-not-run': ['? They could not run with your own code because of a problem on this computer. Evaluate again.'],
+};
+
 /** What the student's own tests have achieved. */
 export function testsReport(t: StudentTestsResult): string[] {
   const indent = (l: string[]) => l.map((x) => `    ${x}`);
@@ -46,11 +63,14 @@ export function testsReport(t: StudentTestsResult): string[] {
     case 'reject-correct': return [
       '✗ They reject a correct program. A test expects a wrong result, or checks something that the project does not say, such as an extreme value:',
       ...indent(t.output)];
+    case 'do-not-finish': return [
+      '✗ They do not finish with a correct program. Look for a loop that never ends, or a very slow test.'];
     case 'ran': return [
       '✓ They accept a correct program',
       ...t.caught.map((e) => `✓ They catch: ${e}`),
       ...t.missed.map((e) => `✗ They miss: ${e}`),
-      ...(t.passOnTheirs ? [] : ['✗ They fail with your own code']),
+      ...Object.entries(t.inconclusive).map(([reason, n]) => INCONCLUSIVE[reason as Inconclusive](n)),
+      ...ON_THEIRS[t.onTheirs],
     ];
   }
 }

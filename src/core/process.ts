@@ -8,6 +8,8 @@ export interface RunResult {
   stdout: string;
   stderr: string;
   cutoff?: Cutoff;
+  /** What killed it. After a cutoff, it was us */
+  signal?: NodeJS.Signals;
 }
 
 export interface RunOptions {
@@ -62,12 +64,12 @@ export function run([program, ...args]: string[], { cwd, env, timeout, input = '
       cleanUp();
       reject(error.code === 'ENOENT' ? new Error(`Could not find the "${program}" command. Is it installed?`) : error);
     });
-    child.on('close', (code) => {
+    child.on('close', (code, killedBy) => {
       cleanUp();
       if (signal?.aborted) { reject(new Error('Canceled')); return; }
       // The paths of the temporary folder mean nothing to the student
       const withoutPaths = (text: string) => text.replaceAll(`${cwd}${path.sep}`, '');
-      resolve({ code, stdout: withoutPaths(stdout), stderr: withoutPaths(stderr), cutoff });
+      resolve({ code, stdout: withoutPaths(stdout), stderr: withoutPaths(stderr), cutoff, signal: killedBy ?? undefined });
     });
   });
 }

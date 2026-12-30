@@ -68,7 +68,7 @@ export const GUIDE_FILE = 'guide.md';
 export const NOT_TESTS = new Set([DESCRIPTION_FILE, GUIDE_FILE]);
 const BUILD_TIMEOUT_MS = 120_000;
 const RUN_TIMEOUT_MS = 5_000;
-const STUDENT_TESTS_TIMEOUT_MS = 10_000;
+export const STUDENT_TESTS_TIMEOUT_MS = 10_000;
 const NOT_COPIED = new Set(['exercise.json', 'node_modules', 'target', '__pycache__']);
 
 /** Whether a file or folder is part of the student's solution. */
@@ -151,8 +151,11 @@ export function evaluate(request: EvaluationRequest): Promise<Evaluation> {
 }
 
 export interface TestRun {
-  result: 'pass' | 'fail' | 'do-not-compile';
+  /** did-not-finish: it ran out of time, printed too much or the system killed it */
+  result: 'pass' | 'fail' | 'do-not-compile' | 'did-not-finish';
   output: string[];
+  /** How long the tests ran, without compiling */
+  milliseconds: number;
 }
 
 /** Runs the tests that the student wrote, which are already in the folder, against the code next to them. */
@@ -162,11 +165,15 @@ export function runStudentTests(request: Omit<EvaluationRequest, 'testsFolder'>)
     if (t.build) {
       const r = await launch(t.build, BUILD_TIMEOUT_MS);
       if (r.cutoff) { throw new Error('Compiling took too long'); }
-      if (r.code !== 0) { return { result: 'do-not-compile', output: buildErrors(r) }; }
+      if (r.code !== 0) { return { result: 'do-not-compile', output: buildErrors(r), milliseconds: 0 }; }
     }
+    const start = performance.now();
     const r = await launch(t.run, STUDENT_TESTS_TIMEOUT_MS);
-    const output = [...(r.cutoff ? ['the tests did not finish'] : []), ...nonEmptyLines(`${r.stdout}\n${r.stderr}`)];
-    return { result: r.code === 0 && !r.cutoff ? 'pass' : 'fail', output };
+    const milliseconds = performance.now() - start;
+    // The system sends SIGKILL when the memory runs out. A crash or a failed assert sends other signals
+    const unfinished = r.cutoff !== undefined || r.signal === 'SIGKILL';
+    const output = [...(unfinished ? ['the tests did not finish'] : []), ...nonEmptyLines(`${r.stdout}\n${r.stderr}`)];
+    return { result: unfinished ? 'did-not-finish' : r.code === 0 ? 'pass' : 'fail', output, milliseconds };
   });
 }
 

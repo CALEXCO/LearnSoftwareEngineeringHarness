@@ -2,7 +2,7 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { AskAI } from './ai';
 import { describePlan, exercisesOf, Profile, profileParts, Plan } from './interview';
-import { Evaluation, GUIDE_FILE, readLanguage, StudentTests } from './evaluator';
+import { Evaluation, GUIDE_FILE, readLanguage, StudentTests, TestRun } from './evaluator';
 import { toFiles, Files, FileList, formatFiles } from './files';
 import { findGaps, files, readFolder, forbiddenPaths } from './generator';
 import { report } from './report';
@@ -174,26 +174,36 @@ const checkBase = (p: Base, code: Files, { file }: StudentTests, languageFolder:
 
     const versions = versionsOf({ ...p, change: undefined! }, 'initial');
     problems.push(...await undetected(versions, (f) => withHiddenTests(f, p.tests)));
-    const alreadyCaught = await inBatches(versions, async (v) => (await withStudentTests(v.files, own)).result !== 'pass');
-    if (alreadyCaught.filter(Boolean).length > versions.length / 2) {
+    const withExample = await inBatches(versions, (v) => withStudentTests(v.files, own));
+    problems.push(...untestable(versions, withExample));
+    if (withExample.filter((r) => r.result === 'fail' || r.result === 'did-not-finish').length > versions.length / 2) {
       problems.push('The example test in starter_tests already catches most of the wrong versions: make it simpler.');
     }
     return problems;
   });
 
 const checkChange = (p: Project, languageFolder: string, signal?: AbortSignal) =>
-  withWorkshop(languageFolder, signal, async ({ withHiddenTests }) => {
+  withWorkshop(languageFolder, signal, async ({ withHiddenTests, withStudentTests }) => {
     const { solution, tests } = p.change;
     const [good, repeated] = await Promise.all([withHiddenTests(solution, tests), withHiddenTests(solution, tests)]);
     if (!passes(good) || !passes(repeated)) {
       return [`The changed solution does not pass the new tests:\n${report('', passes(good) ? repeated : good).trim()}`];
     }
     try {
-      return await undetected(versionsOf(p, 'change'), (f) => withHiddenTests(f, tests));
+      const { file } = (await readLanguage(languageFolder)).studentTests!;
+      const versions = versionsOf(p, 'change');
+      return [
+        ...await undetected(versions, (f) => withHiddenTests(f, tests)),
+        ...untestable(versions, await inBatches(versions, (v) => withStudentTests(v.files, { [file]: p.starter[file] }))),
+      ];
     } catch (error) {
       return [`A wrong version cannot be applied to the changed solution: ${(error as Error).message}`];
     }
   });
+
+/** The wrong versions that the student's tests could never check, because not even the example test compiles with them. */
+const untestable = (versions: { error: string }[], runs: TestRun[]) => versions.flatMap(({ error }, i) => (runs[i].result === 'do-not-compile'
+  ? [`starter_tests do not compile with this wrong version, which must keep the public interface (${error}):\n${runs[i].output.join('\n')}`] : []));
 
 /** The wrong versions that are not useful, because they do not compile or the hidden tests do not catch them. */
 export async function undetected(versions: { error: string; files: Files }[], tryOut: (f: Files) => Promise<Evaluation>) {

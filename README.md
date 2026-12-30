@@ -102,6 +102,10 @@ It unlocks when all the exercises of the plan are complete. You write three thin
 
 When the three are right, the teacher asks for one small change to the rules (`CHANGE.md`), and your code, tests and README must follow it. Then you answer one question about it, and the project turns green.
 
+Your test cases catch a mistake when a test fails, or when the mistake keeps them from finishing, as with an infinite loop. If they do not finish, they run again to make sure that the computer was not just busy.
+
+A line with `?` means that a run proved nothing, for example because your tests did not compile with that program. It says what to do, and the project cannot go on until it is solved.
+
 There is no grade, and the number of tests does not matter: only whether they find mistakes.
 
 ## Examples
