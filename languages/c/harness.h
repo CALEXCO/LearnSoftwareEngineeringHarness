@@ -59,6 +59,48 @@ void __asan_on_error(void) {
     fail("your code crashed: %s", what);
 }
 
+#ifdef __APPLE__
+// To find the line, AddressSanitizer inspects the running program, and a sandbox can forbid it. Then the cause has
+// "(program:arch+0xaddress) in function", and the line comes from the program on the disk.
+static void harness_find_line(char *cause, size_t size) {
+    char *place = strstr(cause, " (");
+    char *plus = place ? strstr(place, "+0x") : NULL;
+    char *end = plus ? strchr(plus, ')') : NULL;
+    if (!end) return;
+    char *colon = plus;
+    while (colon > place && *colon != ':') colon--;
+    if (colon == place) return;
+
+    char program[2000], arch[32], address[32];
+    snprintf(program, sizeof program, "%.*s", (int)(colon - place - 2), place + 2);
+    snprintf(arch, sizeof arch, "%.*s", (int)(plus - colon - 1), colon + 1);
+    snprintf(address, sizeof address, "%.*s", (int)(end - plus - 1), plus + 1);
+
+    int ends[2];
+    if (pipe(ends)) return;
+    pid_t child = fork();
+    if (child == 0) {
+        dup2(ends[1], STDOUT_FILENO);
+        close(ends[0]);
+        close(ends[1]);
+        if (!freopen("/dev/null", "w", stderr)) _exit(127);
+        execl("/usr/bin/atos", "atos", "-o", program, "-arch", arch, address, (char *)NULL);
+        _exit(127);
+    }
+    close(ends[1]);
+    char answer[2000] = "";
+    ssize_t length = child < 0 ? 0 : read(ends[0], answer, sizeof answer - 1);
+    close(ends[0]);
+    if (child > 0) waitpid(child, NULL, 0);
+    if (length <= 0) return;
+
+    // trim (in hidden) (trim.c:10)
+    char function[300], line[300];
+    if (sscanf(answer, "%299s (in %*[^)]) (%299[^)])", function, line) != 2 || !strchr(line, ':')) return;
+    snprintf(place, size - (size_t)(place - cause), " %s in %s", line, function);
+}
+#endif
+
 // Explains a crash with what the sanitizers wrote, which also goes to stderr.
 static void harness_explain(FILE *errors, int status) {
     char line[2000], cause[2000] = "";
@@ -70,6 +112,9 @@ static void harness_explain(FILE *errors, int status) {
         if (!found && (found = strstr(line, "SUMMARY: AddressSanitizer: "))) found += strlen("SUMMARY: AddressSanitizer: ");
         if (found && !*cause) snprintf(cause, sizeof cause, "%s", found);
     }
+#ifdef __APPLE__
+    if (!harness_late()) harness_find_line(cause, sizeof cause);
+#endif
     if (strstr(cause, "stack-overflow")) {
         printf("\n@@fail %s\n", HARNESS_NO_BASE_CASE);
     } else if (*cause) {
