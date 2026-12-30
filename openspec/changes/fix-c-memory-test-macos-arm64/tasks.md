@@ -14,4 +14,4 @@
 
 - [x] 3.1 Run `npm test` on an ARM64 Mac, outside a sandbox. Verify that nothing fails
 - [x] 3.2 Run the C test with `codex sandbox -c 'sandbox_mode="workspace-write"' -- node --test --test-name-pattern="^c:" out/test/evaluator.test.js`. It does not use AI. Verify that it passes
-- [ ] 3.3 Open the pull request. Verify that CI passes, which checks Linux
+- [x] 3.3 Open the pull request. Verify that CI passes, which checks Linux
