@@ -12,7 +12,7 @@ import { readLanguage } from '../core/evaluator';
 import { toFiles, writeFiles, Files, FileList, formatFiles } from '../core/files';
 import { projectReport } from '../core/report';
 import { compose, object, text } from '../core/messages';
-import { judgeExplanation, readCode, reviewProject } from '../core/teacher';
+import { judgeExplanation, readSolution, reviewProject } from '../core/teacher';
 import { statement, changeStatement, Stage, evaluateProject, logicOk, STARTER_README, testsOk, versionsOf } from '../core/project';
 
 const plan = (language: string, title: string, exercises: [string, string][], project: [string, string]): Plan => ({
@@ -61,11 +61,14 @@ async function tryOut({ topic, plan: p }: (typeof cases)[number], model: string)
     const untouched = await evaluate('initial');
     expect(!logicOk(untouched) && !testsOk(untouched), 'the starter code is not right');
 
-    const submission = async (stage: Stage) => ({
-      exercise: { id: 'p', title: p.project.title, language: p.language, mode: 'you-code' as const, minutes: 240, goals: ['x'], criteria: project.rules.map((r) => r.text) },
-      language: name, statement: stage === 'change' ? `${md}\n${changeStatement(project)}` : md,
-      code: await readCode(folder), readme: await fs.readFile(path.join(folder, 'README.md'), 'utf8'),
-    });
+    const submission = async (stage: Stage) => {
+      const { code, statements } = await readSolution(folder);
+      return {
+        exercise: { id: 'p', title: p.project.title, language: p.language, mode: 'you-code' as const, minutes: 240, goals: ['x'], criteria: project.rules.map((r) => r.text) },
+        language: name, statement: stage === 'change' ? `${md}\n${changeStatement(project)}` : md,
+        code, readme: statements['README.md'],
+      };
+    };
     const work = async (stage: Stage, hint = '') => {
       const e = await submission(stage);
       const r = await ai({

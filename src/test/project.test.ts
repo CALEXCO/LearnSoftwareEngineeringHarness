@@ -12,7 +12,7 @@ import { writeFiles, Files } from '../core/files';
 import { projectReport } from '../core/report';
 import { teacherPage } from '../core/page';
 import { coursePage } from '../core/coursePage';
-import { readCode, reviewProject } from '../core/teacher';
+import { readSolution, reviewProject } from '../core/teacher';
 import { applyChanges, Stage, evaluateProject, readProject, logicOk, inBatches, STARTER_README, testsOk } from '../core/project';
 
 const LANGUAGES = path.join(__dirname, '..', '..', 'languages');
@@ -305,7 +305,10 @@ test('saves the project without showing what is hidden, and unlocks it at the en
   assert.match(md, /python3 -m unittest/);
   assert.doesNotMatch(md, /spaces|empty titles are allowed/);
   assert.equal((await readProject(path.join(hiddenIn, id))).versions.length, 3);
-  assert.deepEqual(Object.keys(await readCode(folder)), ['tasks.py', 'test_project.py']);
+  const solution = await readSolution(folder);
+  assert.deepEqual(Object.keys(solution.code), ['tasks.py', 'test_project.py']);
+  assert.deepEqual(solution.statements, { 'PROJECT.md': md, 'README.md': STARTER_README });
+  assert.deepEqual(Object.keys(solution.fingerprint).sort(), ['PROJECT.md', 'README.md', 'tasks.py', 'test_project.py']);
 });
 
 test('the teacher requires the three parts and asks only after the change', async () => {
