@@ -16,7 +16,7 @@
 ## 3. First release
 
 - [x] 3.1 **Owner:** review the new repository (see Risks in `design.md`), then make it public. Verify that its page opens in a private browser window.
-- [ ] 3.2 Set the version to `0.1.0` and, with the owner's approval, merge all the pending work to `main`. Verify that CI passes on the pull request and on `main`, with `release` skipped.
-- [ ] 3.3 With the owner's approval, push the tag `v0.1.0` on that commit of `main`. Verify that the release has `learn-se-harness.vsix`.
-- [ ] 3.4 Download the file from the fixed link without signing in, and install it in VS Code. Verify that the version is `0.1.0` and the **Learn** panel opens.
-- [ ] 3.5 Run the `release` job of that tag again. Verify that it fails and that the release keeps its file.
+- [x] 3.2 Set the version to `0.1.0` and, with the owner's approval, merge all the pending work to `main`. Verify that CI passes on the pull request and on `main`, with `release` skipped.
+- [x] 3.3 With the owner's approval, push the tag `v0.1.0` on that commit of `main`. Verify that the release has `learn-se-harness.vsix`.
+- [x] 3.4 Download the file from the fixed link without signing in, and install it in VS Code. Verify that the version is `0.1.0` and the **Learn** panel opens.
+- [x] 3.5 Run the `release` job of that tag again. Verify that it fails and that the release keeps its file.
