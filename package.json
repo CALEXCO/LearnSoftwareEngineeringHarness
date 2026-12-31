@@ -2,7 +2,7 @@
   "name": "learn-se-harness",
   "displayName": "Learn SE Harness",
   "description": "Learn software engineering with exercises and an AI teacher",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "calexco",
   "license": "MIT",
   "icon": "media/icon.png",
