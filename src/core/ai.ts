@@ -16,6 +16,16 @@ export type AskAI = (query: Query) => Promise<unknown>;
 
 export const TIMEOUT_MS = 120_000;
 
+/** Waits for a task, but stops waiting if the signal is aborted, even if the task ignores it. */
+export async function untilAborted<T>(signal: AbortSignal, task: Promise<T>): Promise<T> {
+  let stop = () => {};
+  const aborted = new Promise<never>((_, reject) => {
+    stop = () => reject(signal.reason);
+    if (signal.aborted) { stop(); } else { signal.addEventListener('abort', stop, { once: true }); }
+  });
+  try { return await Promise.race([task, aborted]); } finally { signal.removeEventListener('abort', stop); }
+}
+
 export type Provider = 'claude' | 'codex' | 'copilot';
 
 /** model: the one used if no other is chosen. Empty: the tool decides. */
